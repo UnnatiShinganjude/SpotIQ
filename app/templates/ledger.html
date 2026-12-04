@@ -1,0 +1,82 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Financial Ledger — SpotIQ</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+  <nav class="navbar navbar-dark bg-dark px-4">
+    <a class="navbar-brand" href="{{ url_for('auth.dashboard') }}">SpotIQ</a>
+    <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+  </nav>
+
+  <div class="container py-4">
+    <h3 class="mb-3">Financial Ledger</h3>
+
+    {% if facilities %}
+      <form method="GET" class="row g-2 mb-3" style="max-width: 420px;">
+        <div class="col-8">
+          <select name="facility_id" class="form-select">
+            <option value="">All Facilities</option>
+            {% for f in facilities %}
+              <option value="{{ f.id }}" {% if selected_facility_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-4">
+          <button class="btn btn-primary w-100">Filter</button>
+        </div>
+      </form>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+      <div class="col-md-4">
+        <div class="card shadow-sm"><div class="card-body"><strong>Total Credits:</strong> Rs {{ total_credits }}</div></div>
+      </div>
+      <div class="col-md-4">
+        <div class="card shadow-sm"><div class="card-body"><strong>Total Debits:</strong> Rs {{ total_debits }}</div></div>
+      </div>
+      <div class="col-md-4">
+        <div class="card shadow-sm"><div class="card-body"><strong>Net Balance:</strong> Rs {{ net_balance }}</div></div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <table class="table table-striped align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Ref</th>
+              <th>Facility</th>
+              <th>Type</th>
+              <th>Direction</th>
+              <th>Amount</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in entries %}
+              <tr>
+                <td><code>{{ e.entry_ref }}</code></td>
+                <td>{{ e.facility.name }}</td>
+                <td>{{ e.entry_type }}</td>
+                <td>
+                  <span class="badge {% if e.direction == 'CREDIT' %}bg-success{% else %}bg-danger{% endif %}">
+                    {{ e.direction }}
+                  </span>
+                </td>
+                <td>Rs {{ e.amount }}</td>
+                <td>{{ e.description }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="text-muted">No ledger entries recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

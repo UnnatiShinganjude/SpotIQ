@@ -1,7 +1,6 @@
-
-from flask import Flask
+from flask import Flask, redirect, url_for
 from flask_sqlalchemy import SQLAlchemy
-from flask_login import LoginManager
+from flask_login import LoginManager, current_user
 from flask_wtf.csrf import CSRFProtect
 from config import Config
 
@@ -22,10 +21,18 @@ def create_app(config_class=Config):
     login_manager.init_app(app)
     csrf.init_app(app)
 
-    from app.models.user import User  # noqa: F401
+    from app import models  # noqa: F401
     from app.blueprints.auth.routes import auth_bp
+    from app.blueprints.facility.routes import facility_bp
 
     app.register_blueprint(auth_bp, url_prefix="/auth")
+    app.register_blueprint(facility_bp)
+
+    @app.route("/")
+    def index():
+        if current_user.is_authenticated:
+            return redirect(url_for("facility.list_facilities"))
+        return redirect(url_for("auth.login"))
 
     with app.app_context():
         db.create_all()

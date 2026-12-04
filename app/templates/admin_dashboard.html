@@ -1,0 +1,215 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Command Center — SpotIQ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex">
+
+  <!-- Sidebar Navigation (Dark Executive Admin Theme) -->
+  <aside class="hidden lg:flex lg:w-64 bg-slate-900 text-slate-300 flex-col justify-between shrink-0">
+    <div>
+      <div class="h-16 px-6 flex items-center gap-3 border-b border-slate-800">
+        <div class="h-9 w-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-lg shadow-purple-600/30">
+          <i class="ph-fill ph-car-profile text-xl"></i>
+        </div>
+        <div>
+          <span class="text-lg font-extrabold text-white tracking-tight block leading-none">SpotIQ</span>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-purple-400">Admin Console</span>
+        </div>
+      </div>
+
+      <nav class="p-4 space-y-1.5">
+        <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Operations</p>
+        <a href="{{ url_for('auth.admin_dashboard') }}"
+           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-purple-600 text-white text-sm font-semibold shadow-sm">
+          <i class="ph-fill ph-squares-four text-lg"></i>
+          <span>Command Overview</span>
+        </a>
+        <a href="{{ url_for('facility.list_facilities') }}"
+           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white text-sm font-medium transition">
+          <i class="ph ph-buildings text-lg"></i>
+          <span>Facilities &amp; Slots</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="p-4 border-t border-slate-800">
+      <div class="px-3 py-2.5 rounded-xl bg-slate-800/70 mb-3">
+        <p class="text-xs font-bold text-white truncate">{{ current_user.name }}</p>
+        <p class="text-[11px] text-purple-400 font-semibold mt-0.5">{{ current_user.role }}</p>
+      </div>
+      <form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit"
+                class="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-xs font-bold transition flex items-center justify-center gap-2">
+          <i class="ph-bold ph-sign-out"></i>
+          <span>Sign Out</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Header -->
+    <header class="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-20">
+      <div class="flex items-center gap-3">
+        <span class="lg:hidden font-extrabold text-lg text-slate-900">SpotIQ Admin</span>
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          System Operational
+        </span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <a href="{{ url_for('facility.list_facilities') }}"
+           class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+          <i class="ph-bold ph-sliders-horizontal"></i>
+          <span>Manage Facilities</span>
+        </a>
+        <form method="POST" action="{{ url_for('auth.logout') }}" class="lg:hidden m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700">Logout</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+      <!-- Flash Alerts -->
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="space-y-2">
+            {% for category, message in messages %}
+              <div class="px-4 py-3 rounded-xl border text-sm font-medium
+                {% if category == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+                {% elif category in ['danger', 'error'] %}bg-rose-50 text-rose-800 border-rose-200
+                {% else %}bg-slate-800 text-white border-slate-700{% endif %}">
+                {{ message }}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <!-- Page Title -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Operations Command Center</h1>
+          <p class="text-sm text-slate-500">Real-time slot utilization, gate throughput, and revenue telemetry</p>
+        </div>
+        <div class="text-xs font-semibold text-slate-500 bg-white px-3.5 py-2 rounded-xl border border-slate-200">
+          Role: <span class="text-slate-900 font-bold">{{ current_user.role }}</span>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Capacity</span>
+            <span class="h-9 w-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+              <i class="ph-fill ph-grid-four text-lg"></i>
+            </span>
+          </div>
+          <p class="text-3xl font-extrabold text-slate-900 mt-3">{{ metrics.total_slots }}</p>
+          <p class="text-xs text-slate-500 mt-1">Across {{ metrics.total_facilities }} active facilities</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Available Slots</span>
+            <span class="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i class="ph-fill ph-check-circle text-lg"></i>
+            </span>
+          </div>
+          <p class="text-3xl font-extrabold text-emerald-600 mt-3">{{ metrics.available_slots }}</p>
+          <p class="text-xs text-slate-500 mt-1">Ready for instant reservation</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Active Occupancy</span>
+            <span class="h-9 w-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i class="ph-fill ph-car text-lg"></i>
+            </span>
+          </div>
+          <p class="text-3xl font-extrabold text-slate-900 mt-3">{{ metrics.occupied_slots }}</p>
+          <p class="text-xs text-slate-500 mt-1">{{ metrics.active_sessions }} vehicles currently checked in</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Today's Revenue</span>
+            <span class="h-9 w-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+              <i class="ph-fill ph-currency-inr text-lg"></i>
+            </span>
+          </div>
+          <p class="text-3xl font-extrabold text-slate-900 mt-3">₹{{ "%.2f"|format(metrics.today_revenue) }}</p>
+          <p class="text-xs text-slate-500 mt-1">Includes overstay &amp; hourly fees</p>
+        </div>
+      </div>
+
+      <!-- Quick Administrative Actions Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
+          <h2 class="text-base font-bold text-slate-900 mb-1">Facility &amp; Inventory Control</h2>
+          <p class="text-xs text-slate-500 mb-5">Configure floors, zones, entry/exit gates, and dynamic pricing policies</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <a href="{{ url_for('facility.list_facilities') }}"
+               class="p-4 rounded-2xl border border-slate-200 hover:border-purple-500 hover:bg-purple-50/30 transition group">
+              <div class="h-10 w-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-3">
+                <i class="ph-bold ph-plus-circle text-xl"></i>
+              </div>
+              <h3 class="text-sm font-bold text-slate-900 group-hover:text-purple-700">Configure Slots &amp; Zones</h3>
+              <p class="text-xs text-slate-500 mt-1">Add floors, assign slot labels, set hourly rates, or toggle maintenance blocks.</p>
+            </a>
+
+            <a href="{{ url_for('facility.list_facilities') }}"
+               class="p-4 rounded-2xl border border-slate-200 hover:border-slate-900 hover:bg-slate-50 transition group">
+              <div class="h-10 w-10 rounded-xl bg-slate-900 text-white flex items-center justify-center mb-3">
+                <i class="ph-bold ph-door-open text-xl"></i>
+              </div>
+              <h3 class="text-sm font-bold text-slate-900">Gate &amp; Grace Policies</h3>
+              <p class="text-xs text-slate-500 mt-1">Manage ENTRY/EXIT gates, no-show grace periods, overstay multipliers, and refund rules.</p>
+            </a>
+          </div>
+        </div>
+
+        <!-- Security & Audit Card -->
+        <div class="bg-slate-900 text-white rounded-3xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/20 text-purple-300 text-[11px] font-bold mb-4">
+              <i class="ph-fill ph-shield-check"></i> Security &amp; Access
+            </div>
+            <h3 class="text-lg font-bold">Role-Based Isolation Active</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              Administrative routes are protected by role guards (<code class="text-purple-300">FACILITY_ADMIN</code> / <code class="text-purple-300">PLATFORM_ADMIN</code>). Customer accounts cannot access facility configuration endpoints.
+            </p>
+          </div>
+
+          <div class="mt-6 pt-4 border-t border-slate-800 text-xs space-y-2">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Session User</span>
+              <span class="font-semibold">{{ current_user.email }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">Brute-Force Lockout</span>
+              <span class="text-emerald-400 font-semibold">Enabled (5 attempts)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

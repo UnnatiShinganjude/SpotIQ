@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Checkout — {{ booking.booking_code }}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+  <nav class="navbar navbar-dark bg-dark px-4">
+    <a class="navbar-brand" href="{{ url_for('auth.dashboard') }}">SpotIQ</a>
+    <a href="{{ url_for('booking.booking_detail', booking_id=booking.id) }}" class="btn btn-outline-light btn-sm">Back to Booking</a>
+  </nav>
+
+  <div class="container py-4" style="max-width: 540px;">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h4 class="mb-3">Complete Payment</h4>
+        <p class="mb-1">
+          <strong>Booking:</strong> {{ booking.booking_code }}
+          {% if booking.facility %}({{ booking.facility.name }}){% endif %}
+        </p>
+        <p class="mb-1">
+          <strong>Slot:</strong> {{ booking.slot.label if booking.slot else 'N/A' }} |
+          <strong>Vehicle:</strong> {{ booking.vehicle.reg_no if booking.vehicle else 'N/A' }}
+        </p>
+        <p class="mb-1"><strong>Order ID:</strong> <code>{{ payment.razorpay_order_id or 'Pending' }}</code></p>
+        <p class="mb-3"><strong>Amount Due:</strong> Rs {{ payment.amount if payment.amount is not none else 0 }} {{ payment.currency or 'INR' }}</p>
+
+        {% if local_mode %}
+          <div class="alert alert-secondary small">
+            Local dev mode: Razorpay keys are not configured, so you can simulate payment confirmation below.
+          </div>
+          <form method="POST" action="{{ url_for('payment.verify_payment') }}" onsubmit="this.querySelector('button[type=submit]').disabled = true;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="payment_id" value="{{ payment.id }}">
+            <input type="hidden" name="razorpay_order_id" value="{{ payment.razorpay_order_id or '' }}">
+            <input type="hidden" name="simulate_local" value="1">
+            <button type="submit" class="btn btn-success w-100">Confirm Payment (Local Dev)</button>
+          </form>
+        {% else %}
+          <button
+            id="rzp-pay-btn"
+            type="button"
+            class="btn btn-success w-100"
+            data-key="{{ razorpay_key_id or '' }}"
+            data-amount="{{ (((payment.amount or 0) * 100) | round(0, 'floor') | int) }}"
+            data-currency="{{ payment.currency or 'INR' }}"
+            data-description="Booking {{ booking.booking_code or '' }}"
+            data-order-id="{{ payment.razorpay_order_id or '' }}"
+          >
+            Pay with Razorpay
+          </button>
+
+          <form id="rzp-verify-form" method="POST" action="{{ url_for('payment.verify_payment') }}" class="d-none">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="payment_id" value="{{ payment.id }}">
+            <input type="hidden" name="razorpay_order_id" id="rzp_order_id">
+            <input type="hidden" name="razorpay_payment_id" id="rzp_payment_id">
+            <input type="hidden" name="razorpay_signature" id="rzp_signature">
+          </form>
+
+          <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+          <script>
+            (function () {
+              const payBtn = document.getElementById("rzp-pay-btn");
+              const verifyForm = document.getElementById("rzp-verify-form");
+              if (!payBtn || !verifyForm) return;
+
+              payBtn.addEventListener("click", function (e) {
+                e.preventDefault();
+                const rzpKey = payBtn.dataset.key || "";
+                const amountPaise = Number(payBtn.dataset.amount || "0");
+                const currency = payBtn.dataset.currency || "INR";
+                const description = payBtn.dataset.description || "SpotIQ Booking";
+                const orderId = payBtn.dataset.orderId || "";
+
+                if (!rzpKey) {
+                  alert("Razorpay key is not configured.");
+                  return;
+                }
+
+                const rzp = new Razorpay({
+                  key: rzpKey,
+                  amount: amountPaise,
+                  currency: currency,
+                  name: "SpotIQ Parking",
+                  description: description,
+                  order_id: orderId,
+                  handler: function (response) {
+                    payBtn.disabled = true;
+                    document.getElementById("rzp_order_id").value = response.razorpay_order_id || "";
+                    document.getElementById("rzp_payment_id").value = response.razorpay_payment_id || "";
+                    document.getElementById("rzp_signature").value = response.razorpay_signature || "";
+                    verifyForm.submit();
+                  }
+                });
+                rzp.open();
+              });
+            })();
+          </script>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</body>
+</html>
