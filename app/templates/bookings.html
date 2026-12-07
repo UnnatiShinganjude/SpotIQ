@@ -1,62 +1,155 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bookings — SpotIQ</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ 'Booking Ledger' if is_admin else 'My Bookings' }} — SpotIQ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  </style>
 </head>
-<body class="bg-light">
-  <nav class="navbar navbar-dark bg-dark px-4">
-    <a class="navbar-brand" href="{{ url_for('auth.dashboard') }}">SpotIQ</a>
-    <div class="d-flex gap-2">
-      <a href="{{ url_for('facility.list_facilities') }}" class="btn btn-outline-light btn-sm">Facilities</a>
-      <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
-    </div>
-  </nav>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  {% set badge = {
+    'CONFIRMED': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'ACTIVE': 'bg-sky-50 text-sky-700 border-sky-200',
+    'PENDING_PAYMENT': 'bg-amber-50 text-amber-700 border-amber-200',
+    'COMPLETED': 'bg-slate-100 text-slate-700 border-slate-200',
+    'CANCELLED': 'bg-rose-50 text-rose-700 border-rose-200',
+    'EXPIRED': 'bg-rose-50 text-rose-700 border-rose-200'
+  } %}
 
-  <div class="container py-4">
-    <h3 class="mb-3">Bookings</h3>
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <a href="{{ url_for('auth.dashboard') }}" class="flex items-center gap-2.5">
+          <div class="h-9 w-9 rounded-xl bg-purple-600 text-white flex items-center justify-center"><i class="ph-fill ph-car-profile text-xl"></i></div>
+          <span class="text-xl font-extrabold tracking-tight">SpotIQ</span>
+        </a>
+        <span class="text-slate-300">/</span>
+        <span class="text-sm font-bold text-slate-700">{{ 'Booking ledger' if is_admin else 'My bookings' }}</span>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <a href="{{ url_for('booking.search_and_book') }}" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition">
+          {{ 'Book for customer' if is_admin else 'New booking' }}
+        </a>
+        <a href="{{ url_for('auth.dashboard') }}" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">Dashboard</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
-        <div class="alert alert-{{ category }}">{{ message }}</div>
+        <div class="px-4 py-3 rounded-xl border text-sm font-semibold
+          {% if category == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+          {% elif category in ['danger', 'error'] %}bg-rose-50 text-rose-800 border-rose-200
+          {% else %}bg-blue-50 text-blue-800 border-blue-200{% endif %}">{{ message }}</div>
       {% endfor %}
     {% endwith %}
 
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <table class="table table-striped align-middle mb-0">
-          <thead>
+    <!-- Summary -->
+    <div class="grid grid-cols-2 gap-4 max-w-xl">
+      <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Bookings{{ ' (filtered)' if status or q or facility_id else '' }}</p>
+        <p class="text-3xl font-extrabold mt-2">{{ total }}</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">{{ 'Collected' if is_admin else 'Total spent' }}</p>
+        <p class="text-3xl font-extrabold text-purple-700 mt-2">₹{{ "%.2f"|format(collected) }}</p>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <form method="GET" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+      <div class="lg:col-span-2">
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Search</label>
+        <input type="search" name="q" value="{{ q }}" maxlength="40" placeholder="{{ 'Code, plate or customer' if is_admin else 'Booking code or plate' }}"
+               class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none">
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Status</label>
+        <select name="status" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+          <option value="">All statuses</option>
+          {% for s in statuses %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ s|replace('_', ' ')|title }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if is_admin and facility_options|length > 1 %}
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Facility</label>
+          <select name="facility_id" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+            <option value="">All facilities</option>
+            {% for f in facility_options %}<option value="{{ f.id }}" {% if f.id == facility_id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+          </select>
+        </div>
+      {% endif %}
+      <div class="flex gap-2">
+        <button type="submit" class="flex-1 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl transition">Apply</button>
+        {% if status or q or facility_id %}
+          <a href="{{ url_for('booking.bookings_list_or_create') }}" class="py-2.5 px-4 border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-100">Clear</a>
+        {% endif %}
+      </div>
+    </form>
+
+    <!-- Table -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             <tr>
-              <th>Code</th>
-              <th>Facility</th>
-              <th>Slot</th>
-              <th>Vehicle</th>
-              <th>Window (UTC)</th>
-              <th>Est. Amount</th>
-              <th>Status</th>
-              <th>Action</th>
+              <th class="py-3 px-4">Code</th>
+              {% if is_admin %}<th class="py-3 px-4">Customer</th>{% endif %}
+              <th class="py-3 px-4">Facility &amp; slot</th>
+              <th class="py-3 px-4">Vehicle</th>
+              <th class="py-3 px-4">Window (UTC)</th>
+              <th class="py-3 px-4">Amount</th>
+              <th class="py-3 px-4 text-right">Status</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody class="divide-y divide-slate-100 text-sm">
             {% for b in bookings %}
-              <tr>
-                <td><strong>{{ b.booking_code }}</strong></td>
-                <td>{{ b.facility.name }}</td>
-                <td>{{ b.slot.label }}</td>
-                <td>{{ b.vehicle.reg_no }}</td>
-                <td class="small">{{ b.start_time.strftime('%Y-%m-%d %H:%M') }} &rarr; {{ b.end_time.strftime('%H:%M') }}</td>
-                <td>Rs {{ b.estimated_amount }}</td>
-                <td><span class="badge bg-secondary">{{ b.status }}</span></td>
-                <td><a href="{{ url_for('booking.booking_detail', booking_id=b.id) }}" class="btn btn-sm btn-outline-primary">Details</a></td>
+              <tr class="hover:bg-slate-50/80">
+                <td class="py-3.5 px-4">
+                  <a href="{{ url_for('booking.booking_detail', booking_id=b.id) }}" class="font-mono font-bold text-purple-600 hover:underline">{{ b.booking_code }}</a>
+                </td>
+                {% if is_admin %}<td class="py-3.5 px-4 font-medium">{{ b.user.name }}</td>{% endif %}
+                <td class="py-3.5 px-4">
+                  <span class="font-semibold">{{ b.facility.name }}</span>
+                  <span class="text-slate-400"> · </span><span class="font-bold">{{ b.slot.label }}</span>
+                </td>
+                <td class="py-3.5 px-4"><span class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 font-mono text-xs font-bold">{{ b.vehicle.reg_no }}</span></td>
+                <td class="py-3.5 px-4 text-xs text-slate-500 whitespace-nowrap">{{ b.start_time.strftime('%d %b %Y %H:%M') }} → {{ b.end_time.strftime('%H:%M') }}</td>
+                <td class="py-3.5 px-4 font-bold">₹{{ "%.2f"|format(b.estimated_amount) }}</td>
+                <td class="py-3.5 px-4 text-right">
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ badge.get(b.status, 'bg-slate-100 text-slate-700 border-slate-200') }}">{{ b.status|replace('_', ' ') }}</span>
+                </td>
               </tr>
             {% else %}
-              <tr><td colspan="8" class="text-muted">No bookings yet.</td></tr>
+              <tr>
+                <td colspan="{{ 7 if is_admin else 6 }}" class="py-14 text-center">
+                  <i class="ph ph-receipt text-4xl text-slate-300"></i>
+                  <p class="text-sm font-bold text-slate-700 mt-2">No bookings found</p>
+                  <p class="text-xs text-slate-500 mt-1">{{ 'Try clearing the filters.' if (status or q or facility_id) else 'Bookings will appear here once created.' }}</p>
+                </td>
+              </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
+
+      {% if pages > 1 %}
+        {% set args = {'status': status, 'q': q, 'facility_id': facility_id} %}
+        <div class="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-xs font-semibold text-slate-500">
+          <span>Page {{ page }} of {{ pages }}</span>
+          <div class="flex gap-2">
+            {% if page > 1 %}<a href="{{ url_for('booking.bookings_list_or_create', page=page-1, **args) }}" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">← Previous</a>{% endif %}
+            {% if page < pages %}<a href="{{ url_for('booking.bookings_list_or_create', page=page+1, **args) }}" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">Next →</a>{% endif %}
+          </div>
+        </div>
+      {% endif %}
     </div>
-  </div>
+  </main>
 </body>
 </html>

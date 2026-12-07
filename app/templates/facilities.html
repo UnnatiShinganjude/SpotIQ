@@ -1,99 +1,205 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Facilities — SpotIQ</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parking Facilities — SpotIQ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  </style>
 </head>
-<body class="bg-light">
-  <nav class="navbar navbar-dark bg-dark px-4">
-    <a class="navbar-brand" href="{{ url_for('auth.dashboard') }}">SpotIQ</a>
-    <div class="d-flex gap-2">
-      <a href="{{ url_for('facility.register_facility') }}" class="btn btn-outline-light btn-sm">Register Facility</a>
-      <a href="{{ url_for('facility.manage_vehicles') }}" class="btn btn-outline-light btn-sm">My Vehicles</a>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  {% set status_badge = {
+    'APPROVED': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'PENDING': 'bg-amber-50 text-amber-700 border-amber-200',
+    'SUSPENDED': 'bg-slate-100 text-slate-700 border-slate-300',
+    'REJECTED': 'bg-rose-50 text-rose-700 border-rose-200'
+  } %}
 
-      <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <a href="{{ url_for('auth.dashboard') }}" class="flex items-center gap-2.5">
+          <div class="h-9 w-9 rounded-xl bg-purple-600 text-white flex items-center justify-center"><i class="ph-fill ph-car-profile text-xl"></i></div>
+          <span class="text-xl font-extrabold tracking-tight">SpotIQ</span>
+        </a>
+        <span class="text-slate-300">/</span>
+        <span class="text-sm font-bold text-slate-700">Parking facilities</span>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <a href="{{ url_for('facility.manage_vehicles') }}" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 transition">
+          {{ 'Vehicles' if current_user.is_any_admin or current_user.is_staff_member else 'My vehicles' }}
+        </a>
+        {% if current_user.is_any_admin %}
+          <a href="{{ url_for('facility.register_facility') }}" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">+ Register facility</a>
+        {% endif %}
+        <a href="{{ url_for('auth.dashboard') }}" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition">Dashboard</a>
+      </div>
     </div>
-  </nav>
+  </header>
 
-  <div class="container py-4">
-    <h3 class="mb-3">Approved Parking Facilities</h3>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
-        <div class="alert alert-{{ category }}">{{ message }}</div>
+        <div class="px-4 py-3 rounded-xl border text-sm font-semibold
+          {% if category == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+          {% elif category in ['danger', 'error'] %}bg-rose-50 text-rose-800 border-rose-200
+          {% else %}bg-blue-50 text-blue-800 border-blue-200{% endif %}">{{ message }}</div>
       {% endfor %}
     {% endwith %}
 
-    <form method="GET" class="row g-2 mb-4">
-      <div class="col-md-4">
-        <input type="text" name="q" value="{{ filters.q }}" class="form-control" placeholder="Search name or address">
+    <!-- Filters -->
+    <form method="GET" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+      <div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Facility name / street</label>
+        <input type="text" name="q" value="{{ filters.q }}" maxlength="80" placeholder="e.g. Phoenix Mall"
+               class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none">
       </div>
-      <div class="col-md-3">
-        <input type="text" name="area" value="{{ filters.area }}" class="form-control" placeholder="Area (e.g. Camp)">
+      <div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Locality / area</label>
+        <input type="text" name="area" value="{{ filters.area }}" maxlength="80" placeholder="e.g. Wakad, Camp"
+               class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none">
       </div>
-      <div class="col-md-3">
-        <select name="vehicle" class="form-select">
-          <option value="">All vehicle types</option>
-          <option value="TWO_WHEELER" {% if filters.vehicle == 'TWO_WHEELER' %}selected{% endif %}>Two-Wheeler</option>
-          <option value="FOUR_WHEELER" {% if filters.vehicle == 'FOUR_WHEELER' %}selected{% endif %}>Four-Wheeler</option>
+      <div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Vehicle class</label>
+        <select name="vehicle" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+          <option value="">All vehicle classes</option>
+          <option value="FOUR_WHEELER" {% if filters.vehicle == 'FOUR_WHEELER' %}selected{% endif %}>Four-wheeler (car/SUV)</option>
+          <option value="TWO_WHEELER" {% if filters.vehicle == 'TWO_WHEELER' %}selected{% endif %}>Two-wheeler (bike/scooter)</option>
         </select>
       </div>
-      <div class="col-md-2">
-        <button type="submit" class="btn btn-primary w-100">Filter</button>
+      <div class="flex gap-2">
+        <button type="submit" class="flex-1 py-2.5 px-5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm rounded-xl shadow-sm transition">Filter</button>
+        {% if filters.q or filters.area or filters.vehicle %}
+          <a href="{{ url_for('facility.list_facilities') }}" class="py-2.5 px-4 border border-slate-200 text-slate-600 text-sm font-bold rounded-xl hover:bg-slate-100">Clear</a>
+        {% endif %}
       </div>
     </form>
 
-    <div class="row g-3">
-      {% for fac in facilities %}
-        <div class="col-md-6">
-          <div class="card shadow-sm h-100">
-            <div class="card-body">
-              <h5 class="card-title">{{ fac.name }}</h5>
-              <p class="text-muted mb-1">{{ fac.address }} ({{ fac.area }})</p>
-              <p class="small mb-0">Hours: {{ fac.open_time }} - {{ fac.close_time }} | Slots: {{ fac.slots|length }}</p>
+    <!-- Managed facilities (operators) -->
+    {% if managed_facilities %}
+      <section class="space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold">{{ 'All facilities' if current_user.is_platform_admin else 'Your facilities' }}</h2>
+          <p class="text-xs text-slate-500">Configure slots and gates, book at the desk, and review revenue</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {% for mf in managed_facilities %}
+            <div class="bg-slate-900 text-white rounded-3xl p-6 shadow-lg flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-3">
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-white/10 border border-white/20">{{ mf.status }}</span>
+                  <span class="text-xs text-slate-400">{{ mf.slots|length }} slots • {{ mf.gates|length }} gates</span>
+                </div>
+                <h3 class="text-lg font-extrabold">{{ mf.name }}</h3>
+                <p class="text-xs text-slate-400 mt-1">{{ mf.address }} ({{ mf.area }})</p>
+              </div>
+              <div class="mt-6 pt-4 border-t border-slate-800 flex items-center gap-2">
+                <a href="{{ url_for('facility.manage_slots', facility_id=mf.id) }}" class="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold text-center transition">Manage slots &amp; revenue</a>
+                {% if mf.status == 'APPROVED' %}
+                  <a href="{{ url_for('booking.search_and_book', facility_id=mf.id) }}" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition">Book desk</a>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    <!-- Public directory -->
+    <section class="space-y-4">
+      <div>
+        <h2 class="text-lg font-extrabold">Available parking locations</h2>
+        <p class="text-xs text-slate-500">Pick a facility to get slots recommended for the gate you'll enter by</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {% for fac in facilities %}
+          {% set st = stats.get(fac.id) %}
+          <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 flex flex-col justify-between hover:border-purple-300 transition">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{{ fac.open_time }} – {{ fac.close_time }}</span>
+                {% if st and st.active_slots %}
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {{ 'bg-emerald-50 text-emerald-700' if st.free_now > 0 else 'bg-rose-50 text-rose-700' }}">
+                    {{ st.free_now }} free now
+                  </span>
+                {% else %}
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">No slots yet</span>
+                {% endif %}
+              </div>
+              <h3 class="text-lg font-extrabold">{{ fac.name }}</h3>
+              <p class="text-xs text-slate-500 mt-1">{{ fac.address }} • <strong>{{ fac.area }}</strong></p>
+
+              {% if st and st.min_rate is not none %}
+                <p class="mt-3 text-sm font-bold text-purple-700">
+                  ₹{{ "%.0f"|format(st.min_rate) }}{% if st.max_rate != st.min_rate %}–₹{{ "%.0f"|format(st.max_rate) }}{% endif %}
+                  <span class="text-xs font-medium text-slate-400">per hour · {{ st.active_slots }} slots</span>
+                </p>
+              {% endif %}
+
+              <div class="mt-4 flex flex-wrap gap-1.5">
+                {% for g in fac.gates if g.gate_type == 'ENTRY' %}
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold"><i class="ph-bold ph-sign-in"></i> {{ g.name }}</span>
+                {% else %}
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[11px]">Main entry gate</span>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2">
+              <a href="{{ url_for('booking.search_and_book', facility_id=fac.id, booking_mode='ON_TIME') }}"
+                 class="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold text-center shadow-sm transition">Park now</a>
+              <a href="{{ url_for('booking.search_and_book', facility_id=fac.id, booking_mode='ADVANCE') }}"
+                 class="py-2.5 px-3 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold transition">Book ahead</a>
             </div>
           </div>
-        </div>
-      {% else %}
-        <div class="col-12"><p class="text-muted">No approved facilities match your filter.</p></div>
-      {% endfor %}
-    </div>
+        {% else %}
+          <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-12 text-center">
+            <i class="ph ph-buildings text-4xl text-slate-300"></i>
+            <p class="text-sm font-bold text-slate-700 mt-2">No approved facilities match</p>
+            <p class="text-xs text-slate-500 mt-1">Try different filters, or ask an operator to register a facility.</p>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
 
+    <!-- Platform governance -->
     {% if platform_facilities %}
-      <hr class="my-5">
-      <h4>Platform Admin: Facility Approvals</h4>
-      <table class="table table-bordered bg-white mt-3">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Area</th>
-            <th>Status</th>
-            <th>Assign Admin Email & Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for pf in platform_facilities %}
-            <tr>
-              <td>{{ pf.id }}</td>
-              <td>{{ pf.name }}</td>
-              <td>{{ pf.area }}</td>
-              <td><span class="badge bg-secondary">{{ pf.status }}</span></td>
-              <td>
-                <form method="POST" action="{{ url_for('facility.approve_facility', facility_id=pf.id) }}" class="d-flex gap-2">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <input type="email" name="admin_email" class="form-control form-control-sm" placeholder="Facility admin email">
-                  <button name="action" value="APPROVE" class="btn btn-success btn-sm">Approve</button>
-                  <button name="action" value="SUSPEND" class="btn btn-warning btn-sm">Suspend</button>
-                  <button name="action" value="REJECT" class="btn btn-danger btn-sm">Reject</button>
-                </form>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <section class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
+        <h3 class="text-base font-extrabold mb-4">Facility approvals &amp; governance</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400">
+                <th class="pb-3">Facility</th><th class="pb-3">Area</th><th class="pb-3">Status</th><th class="pb-3">Assign admin &amp; action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for pf in platform_facilities %}
+                <tr>
+                  <td class="py-3 font-bold">{{ pf.name }}</td>
+                  <td class="py-3 text-slate-600">{{ pf.area }}</td>
+                  <td class="py-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold border {{ status_badge.get(pf.status, 'bg-slate-100 text-slate-700 border-slate-200') }}">{{ pf.status }}</span></td>
+                  <td class="py-3">
+                    <form method="POST" action="{{ url_for('facility.approve_facility', facility_id=pf.id) }}" class="flex flex-wrap gap-2">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="email" name="admin_email" placeholder="Assign admin email (optional)" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                      <button name="action" value="APPROVE" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Approve</button>
+                      <button name="action" value="SUSPEND" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold">Suspend</button>
+                      <button name="action" value="REJECT" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Reject</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
     {% endif %}
-  </div>
+  </main>
 </body>
 </html>

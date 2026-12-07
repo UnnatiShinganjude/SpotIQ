@@ -2,365 +2,550 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Manage Slots — {{ facility.name }}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage {{ facility.name }} — SpotIQ Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
   <style>
-    .stat-card { border: 0; border-left: 4px solid #0d6efd; }
-    .table-fixed-head thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
-    .slots-scroll { max-height: 520px; overflow-y: auto; }
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
   </style>
 </head>
-<body class="bg-light">
-  {# Badge colours; any status not listed falls back to grey. #}
-  {% set status_colors = {
-    'AVAILABLE': 'success', 'ACTIVE': 'success',
-    'OCCUPIED': 'danger', 'RESERVED': 'warning',
-    'MAINTENANCE': 'secondary', 'BLOCKED': 'dark', 'INACTIVE': 'secondary'
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+
+  {% set badge_styles = {
+    'AVAILABLE': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'ACTIVE': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'APPROVED': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'CONFIRMED': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    'OCCUPIED': 'bg-rose-50 text-rose-700 border-rose-200',
+    'RESERVED': 'bg-amber-50 text-amber-700 border-amber-200',
+    'PENDING_PAYMENT': 'bg-amber-50 text-amber-700 border-amber-200',
+    'MAINTENANCE': 'bg-slate-100 text-slate-700 border-slate-300',
+    'BLOCKED': 'bg-slate-900 text-white border-slate-900',
+    'INACTIVE': 'bg-slate-100 text-slate-600 border-slate-200'
   } %}
 
-  <nav class="navbar navbar-dark bg-dark px-4">
-    <a class="navbar-brand fw-semibold" href="{{ url_for('auth.dashboard') }}">SpotIQ</a>
-    <div class="d-flex align-items-center gap-3">
-      {% if current_user is defined and current_user.is_authenticated %}
-        <span class="text-light small d-none d-sm-inline">{{ current_user.name }}</span>
-      {% endif %}
-      <form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-outline-light btn-sm">Logout</button>
-      </form>
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <a href="{{ url_for('auth.dashboard') }}" class="flex items-center gap-2.5">
+          <div class="h-9 w-9 rounded-xl bg-purple-600 flex items-center justify-center shadow-lg shadow-purple-600/30">
+            <i class="ph-fill ph-car-profile text-xl text-white"></i>
+          </div>
+          <span class="text-lg font-extrabold tracking-tight">SpotIQ</span>
+        </a>
+        <span class="hidden sm:inline-block px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 text-[10px] font-bold uppercase tracking-wider">
+          Facility Ops
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <a href="{{ url_for('booking.search_and_book', facility_id=facility.id) }}"
+           class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+          <i class="ph-bold ph-plus"></i>
+          <span>Book for Customer</span>
+        </a>
+        <a href="{{ url_for('facility.manage_vehicles') }}"
+           class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition hidden sm:inline-flex items-center gap-1.5">
+          <i class="ph-bold ph-shield-check"></i>
+          <span>Verify Vehicles</span>
+        </a>
+        <form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="px-3 py-2 rounded-xl border border-slate-700 hover:bg-rose-600 hover:border-rose-600 text-slate-300 hover:text-white text-xs font-bold transition">
+            Logout
+          </button>
+        </form>
+      </div>
     </div>
-  </nav>
+  </header>
 
-  <div class="container py-4">
-    <nav aria-label="breadcrumb">
-      <ol class="breadcrumb small mb-2">
-        <li class="breadcrumb-item"><a href="{{ url_for('auth.dashboard') }}">Dashboard</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Manage Slots</li>
-      </ol>
-    </nav>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
 
-    <h3 class="mb-3">
-      Facility Management: {{ facility.name }}
-      <span class="badge bg-{{ status_colors.get(facility.status|string|upper, 'info') }} align-middle fs-6">{{ facility.status }}</span>
-    </h3>
-
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-        {% set cat = {'error': 'danger', 'message': 'info'}.get(category, category) %}
-        <div class="alert alert-{{ cat }} alert-dismissible fade show" role="alert">
-          {{ message }}
-          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    <!-- Breadcrumb & Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <nav class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 mb-1">
+          <a href="{{ url_for('auth.dashboard') }}" class="hover:text-purple-600">Command Center</a>
+          <i class="ph ph-caret-right"></i>
+          <a href="{{ url_for('facility.list_facilities') }}" class="hover:text-purple-600">Facilities</a>
+          <i class="ph ph-caret-right"></i>
+          <span class="text-slate-900">{{ facility.name }}</span>
+        </nav>
+        <div class="flex items-center gap-3">
+          <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">{{ facility.name }}</h1>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border {{ badge_styles.get(facility.status|string|upper, 'bg-blue-50 text-blue-700 border-blue-200') }}">
+            {{ facility.status }}
+          </span>
         </div>
-      {% endfor %}
+        <p class="text-xs text-slate-500 mt-0.5">{{ facility.address }} • {{ facility.area }}</p>
+      </div>
+    </div>
+
+    <!-- Flash Alerts -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="space-y-2">
+          {% for category, message in messages %}
+            <div class="px-4 py-3 rounded-xl border text-sm font-semibold flex items-center justify-between
+              {% if category == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+              {% elif category in ['danger', 'error'] %}bg-rose-50 text-rose-800 border-rose-200
+              {% else %}bg-blue-50 text-blue-800 border-blue-200{% endif %}">
+              <span>{{ message }}</span>
+              <button type="button" onclick="this.parentElement.remove()" class="text-xs opacity-60 hover:opacity-100">✕</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
     {% endwith %}
 
-    {# ---------- Summary ---------- #}
-    <div class="row g-3 mb-2">
-      <div class="col-6 col-md-3">
-        <div class="card stat-card shadow-sm">
-          <div class="card-body py-3">
-            <div class="text-muted small">Total slots</div>
-            <div class="fs-3 fw-semibold">{{ slots|length }}</div>
-          </div>
+    <!-- Revenue & Capacity KPIs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm border-l-4 border-l-emerald-500">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Today's Revenue</span>
+          <i class="ph-fill ph-currency-inr text-xl text-emerald-600"></i>
         </div>
-      </div>
-      {% for status, items in slots|groupby('status') %}
-        {% set bs_tone = status_colors.get(status|string|upper, 'secondary') %}
-        <div class="col-6 col-md-3">
-          <div class="card stat-card shadow-sm" data-border-tone="{{ bs_tone }}">
-            <div class="card-body py-3">
-              <div class="text-muted small">{{ status }}</div>
-              <div class="fs-3 fw-semibold">{{ items|length }}</div>
-            </div>
-          </div>
-        </div>
-      {% endfor %}
-    </div>
-
-    {# ---------- Structure: floor / zone / gate ---------- #}
-    <h5 class="mt-4 mb-2 text-secondary">Facility structure</h5>
-    <div class="row g-4">
-      <div class="col-md-4">
-        <div class="card shadow-sm h-100">
-          <div class="card-body">
-            <h5>Add Floor</h5>
-            <form method="POST">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="hidden" name="form_type" value="add_floor">
-              <div class="mb-2">
-                <label class="form-label small mb-1" for="floor_no">Floor number</label>
-                <input type="number" id="floor_no" name="floor_no" class="form-control"
-                       placeholder="e.g. 1" min="-10" max="200" required>
-              </div>
-              <div class="mb-3">
-                <label class="form-label small mb-1" for="floor_name">Floor name</label>
-                <input type="text" id="floor_name" name="floor_name" class="form-control"
-                       placeholder="e.g. Basement 1" maxlength="60" required>
-              </div>
-              <button class="btn btn-primary btn-sm">Add Floor</button>
-            </form>
-          </div>
-        </div>
+        <p class="text-3xl font-extrabold text-slate-900 mt-2">₹{{ "%.2f"|format(revenue.today_revenue) }}</p>
+        <p class="text-xs text-slate-500 mt-1">{{ revenue.today_bookings }} bookings collected today</p>
       </div>
 
-      <div class="col-md-4">
-        <div class="card shadow-sm h-100">
-          <div class="card-body">
-            <h5>Add Zone</h5>
-            <form method="POST">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="hidden" name="form_type" value="add_zone">
-              <div class="mb-2">
-                <label class="form-label small mb-1" for="zone_floor">Floor</label>
-                <select name="floor_id" id="zone_floor" class="form-select" required {% if not floors %}disabled{% endif %}>
-                  {% for fl in floors %}
-                    <option value="{{ fl.id }}">Floor {{ fl.floor_no }} - {{ fl.name }}</option>
-                  {% else %}
-                    <option value="">Add a floor first</option>
-                  {% endfor %}
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label small mb-1" for="zone_name">Zone name</label>
-                <input type="text" id="zone_name" name="zone_name" class="form-control"
-                       placeholder="e.g. Zone B" maxlength="60" required>
-              </div>
-              <button class="btn btn-primary btn-sm" {% if not floors %}disabled{% endif %}>Add Zone</button>
-            </form>
-          </div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm border-l-4 border-l-purple-600">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">This Week's Revenue</span>
+          <i class="ph-fill ph-chart-line-up text-xl text-purple-600"></i>
         </div>
+        <p class="text-3xl font-extrabold text-slate-900 mt-2">₹{{ "%.2f"|format(revenue.week_revenue) }}</p>
+        <p class="text-xs text-slate-500 mt-1">{{ revenue.week_bookings }} bookings in last 7 days</p>
       </div>
 
-      <div class="col-md-4">
-        <div class="card shadow-sm h-100">
-          <div class="card-body">
-            <h5>Add Gate</h5>
-            <form method="POST">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="hidden" name="form_type" value="add_gate">
-              <div class="mb-2">
-                <label class="form-label small mb-1" for="gate_name">Gate name</label>
-                <input type="text" id="gate_name" name="gate_name" class="form-control"
-                       placeholder="e.g. North Gate" maxlength="60" required>
-              </div>
-              <div class="mb-3">
-                <label class="form-label small mb-1" for="gate_type">Gate type</label>
-                <select name="gate_type" id="gate_type" class="form-select">
-                  <option value="ENTRY">ENTRY</option>
-                  <option value="EXIT">EXIT</option>
-                </select>
-              </div>
-              <button class="btn btn-primary btn-sm">Add Gate</button>
-            </form>
-          </div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm border-l-4 border-l-indigo-500">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Slots</span>
+          <i class="ph-fill ph-grid-four text-xl text-indigo-600"></i>
         </div>
+        <p class="text-3xl font-extrabold text-slate-900 mt-2">{{ slots|length }}</p>
+        <p class="text-xs text-slate-500 mt-1">{{ zones|length }} zones across {{ floors|length }} floor(s)</p>
+      </div>
+
+      <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm border-l-4 border-l-amber-500">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Entry / Exit Gates</span>
+          <i class="ph-fill ph-door-open text-xl text-amber-600"></i>
+        </div>
+        <p class="text-3xl font-extrabold text-slate-900 mt-2">{{ gates|length }}</p>
+        <p class="text-xs text-slate-500 mt-1">Active for gate-proximity scoring</p>
       </div>
     </div>
 
-    {# ---------- Create slot ---------- #}
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5>Create Parking Slot</h5>
-        {% if not zones %}
-          <div class="alert alert-warning py-2 mb-0">Add at least one floor and zone before creating slots.</div>
-        {% else %}
-        <form method="POST" class="row g-2 align-items-end">
+    <!-- Last 7 days revenue -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+      <div class="flex items-center justify-between mb-5">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Revenue — last 7 days</h2>
+          <p class="text-xs text-slate-500">Collected (confirmed, active, completed) by booking date, UTC</p>
+        </div>
+        <span class="text-sm font-extrabold text-purple-700">₹{{ "%.2f"|format(revenue.week_revenue) }}</span>
+      </div>
+      <div class="grid grid-cols-7 gap-2 sm:gap-4 items-end h-44">
+        {% for d in daily_revenue %}
+          <div class="flex flex-col items-center justify-end h-full gap-1.5" title="{{ d.date }}: ₹{{ '%.2f'|format(d.amount) }} from {{ d.bookings }} booking(s)">
+            <span class="text-[10px] font-bold text-slate-500">{% if d.amount %}₹{{ '%.0f'|format(d.amount) }}{% endif %}</span>
+            {% if d.amount %}
+              <div class="w-full rounded-t-lg {{ 'bg-purple-600' if d.is_today else 'bg-purple-300' }}" style="height: {{ d.pct }}%; min-height: 4px"></div>
+            {% else %}
+              <div class="w-full rounded-t-lg {{ 'bg-purple-600' if d.is_today else 'bg-purple-300' }}" style="height: 0"></div>
+            {% endif %}
+            <span class="text-[11px] font-bold {{ 'text-purple-700' if d.is_today else 'text-slate-400' }}">{{ d.label }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Step 1-3: Facility Structure (Floor / Zone / Gate) -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <!-- 1. Add Floor -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+        <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+          <span class="h-6 w-6 rounded-lg bg-purple-100 text-purple-700 text-xs flex items-center justify-center font-bold">1</span>
+          Add Floor
+        </h2>
+        <form method="POST" class="space-y-3">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="form_type" value="add_slot">
-          <div class="col-md-3">
-            <label class="form-label small mb-1" for="slot_zone">Zone</label>
-            <select name="zone_id" id="slot_zone" class="form-select" required>
-              {% for z in zones %}
-                <option value="{{ z.id }}">{{ z.zone_name }} (Floor {{ z.floor.floor_no }})</option>
+          <input type="hidden" name="form_type" value="add_floor">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Floor Number</label>
+            <input type="number" name="floor_no" placeholder="0 = Ground, -1 = Basement 1" min="-10" max="100" required
+                   class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Floor Name</label>
+            <input type="text" name="floor_name" placeholder="e.g. Ground Level" maxlength="60" required
+                   class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none">
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition">
+            + Add Floor
+          </button>
+        </form>
+      </div>
+
+      <!-- 2. Add Zone -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+        <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+          <span class="h-6 w-6 rounded-lg bg-purple-100 text-purple-700 text-xs flex items-center justify-center font-bold">2</span>
+          Add Zone
+        </h2>
+        <form method="POST" class="space-y-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="form_type" value="add_zone">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Select Floor</label>
+            <select name="floor_id" required {% if not floors %}disabled{% endif %}
+                    class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none disabled:opacity-50">
+              {% for fl in floors %}
+                <option value="{{ fl.id }}">Floor {{ fl.floor_no }} — {{ fl.name }}</option>
+              {% else %}
+                <option value="">Create a floor first</option>
               {% endfor %}
             </select>
           </div>
-          <div class="col-md-2">
-            <label class="form-label small mb-1" for="slot_label">Label</label>
-            <input type="text" id="slot_label" name="label" class="form-control"
-                   placeholder="e.g. B-04" maxlength="20" required>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Zone Name</label>
+            <input type="text" name="zone_name" placeholder="e.g. Zone A (Express)" maxlength="60" required {% if not floors %}disabled{% endif %}
+                   class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none disabled:opacity-50">
           </div>
-          <div class="col-md-2">
-            <label class="form-label small mb-1" for="slot_vt">Vehicle type</label>
-            <select name="vehicle_type_allowed" id="slot_vt" class="form-select">
+          <button type="submit" {% if not floors %}disabled{% endif %}
+                  class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold rounded-xl transition">
+            + Add Zone
+          </button>
+        </form>
+      </div>
+
+      <!-- 3. Add Gate -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+        <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+          <span class="h-6 w-6 rounded-lg bg-purple-100 text-purple-700 text-xs flex items-center justify-center font-bold">3</span>
+          Add Entry / Exit Gate
+        </h2>
+        <form method="POST" class="space-y-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="form_type" value="add_gate">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Gate Name</label>
+            <input type="text" name="gate_name" placeholder="e.g. North Gate 1" maxlength="60" required
+                   class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Gate Type</label>
+            <select name="gate_type" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:border-purple-600 outline-none">
+              <option value="ENTRY">ENTRY Gate</option>
+              <option value="EXIT">EXIT Gate</option>
+            </select>
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition">
+            + Add Gate
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Step 4: Create Parking Slot -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+      <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2 mb-4">
+        <span class="h-6 w-6 rounded-lg bg-emerald-100 text-emerald-700 text-xs flex items-center justify-center font-bold">4</span>
+        Create Parking Slot
+      </h2>
+
+      {% if not zones %}
+        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+          Add at least one Floor and Zone above before creating parking slots.
+        </div>
+      {% else %}
+        <form method="POST" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="form_type" value="add_slot">
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Zone</label>
+            <select name="zone_id" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+              {% for z in zones %}
+                <option value="{{ z.id }}">{{ z.zone_name }} (F{{ z.floor.floor_no }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Slot Label</label>
+            <input type="text" name="label" placeholder="e.g. A-01" maxlength="20" required
+                   class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold uppercase">
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Vehicle Class</label>
+            <select name="vehicle_type_allowed" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
               {% for vt in vehicle_types %}
                 <option value="{{ vt }}">{{ vt }}</option>
               {% endfor %}
             </select>
           </div>
-          <div class="col-md-2">
-            <label class="form-label small mb-1" for="slot_rate">Rate / hr (₹)</label>
-            <input type="number" id="slot_rate" step="0.5" min="0" name="base_rate_per_hour"
-                   class="form-control" value="30.0" required>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Rate / Hr (₹)</label>
+            <input type="number" step="1" min="0" name="base_rate_per_hour" value="40" required
+                   class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
           </div>
-          <div class="col-md-3">
-            <button class="btn btn-success w-100">Create Slot</button>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Nearest Gate &amp; Dist (m)</label>
+            <div class="flex gap-1.5">
+              <select name="nearest_gate_id" class="w-2/3 px-2.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold">
+                <option value="">Any Gate</option>
+                {% for g in gates if g.gate_type == 'ENTRY' %}
+                  <option value="{{ g.id }}">{{ g.name }}</option>
+                {% endfor %}
+              </select>
+              <input type="number" name="gate_distance_m" value="15" min="1" max="500" title="Distance in meters"
+                     class="w-1/3 px-2 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-center">
+            </div>
+          </div>
+
+          <div>
+            <button type="submit" class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
+              + Create Slot
+            </button>
           </div>
         </form>
-        {% endif %}
-      </div>
+      {% endif %}
     </div>
 
-    {# ---------- Slot list ---------- #}
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <h5 class="mb-0">Slots (<span id="visibleCount">{{ slots|length }}</span> / {{ slots|length }})</h5>
-          <div class="d-flex gap-2">
-            <input type="search" id="slotSearch" class="form-control form-control-sm"
-                   placeholder="Search label or zone…" aria-label="Search slots" style="min-width: 200px;">
-            <select id="statusFilter" class="form-select form-select-sm" aria-label="Filter by status" style="min-width: 150px;">
-              <option value="">All statuses</option>
-              {% for st in slot_statuses %}
-                <option value="{{ st }}">{{ st }}</option>
-              {% endfor %}
-            </select>
-          </div>
+    <!-- Manage Slots Inventory Table -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">
+            Manage Slots (<span id="visibleCount">{{ slots|length }}</span> / {{ slots|length }})
+          </h2>
+          <p class="text-xs text-slate-500">Toggle operational status or permanently delete unused slots</p>
         </div>
 
-        <div class="table-responsive slots-scroll">
-          <table class="table table-sm table-striped table-hover align-middle table-fixed-head mb-0">
-            <thead>
-              <tr>
-                <th>Label</th>
-                <th>Zone</th>
-                <th>Vehicle Type</th>
-                <th>Rate / Hr</th>
-                <th>Status</th>
-                <th style="min-width: 220px;">Update Status</th>
-              </tr>
-            </thead>
-            <tbody id="slotRows">
-              {% for s in slots %}
-                {% set zone_label = s.zone.zone_name if s.zone else '' %}
-                <tr data-search="{{ (s.label ~ ' ' ~ zone_label)|lower }}" data-status="{{ s.status }}">
-                  <td><strong>{{ s.label }}</strong></td>
-                  <td>{{ zone_label or '—' }}</td>
-                  <td>{{ s.vehicle_type_allowed }}</td>
-                  <td>₹ {{ "%.2f"|format(s.base_rate_per_hour or 0) }}</td>
-                  <td><span class="badge text-bg-{{ status_colors.get(s.status|string|upper, 'secondary') }}">{{ s.status }}</span></td>
-                  <td>
-                    <form method="POST" class="d-flex gap-1">
+        <div class="flex flex-wrap gap-2">
+          <input type="search" id="slotSearch" placeholder="Search label or zone…"
+                 class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:border-purple-600 outline-none">
+          <select id="statusFilter" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold">
+            <option value="">All Statuses</option>
+            {% for st in slot_statuses %}
+              <option value="{{ st }}">{{ st }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto max-h-[440px] overflow-y-auto border border-slate-100 rounded-xl">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th class="py-3 px-4">Label</th>
+              <th class="py-3 px-4">Zone &amp; Floor</th>
+              <th class="py-3 px-4">Vehicle Type</th>
+              <th class="py-3 px-4">Rate / Hr</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="slotRows" class="divide-y divide-slate-100 text-sm">
+            {% for s in slots %}
+              {% set zone_label = s.zone.zone_name if s.zone else '' %}
+              <tr data-search="{{ (s.label ~ ' ' ~ zone_label)|lower }}" data-status="{{ s.status }}" class="hover:bg-slate-50/80">
+                <td class="py-3 px-4 font-extrabold text-slate-900">{{ s.label }}</td>
+                <td class="py-3 px-4 text-slate-600 text-xs">
+                  {{ zone_label or '—' }} {% if s.zone and s.zone.floor %}(Floor {{ s.zone.floor.floor_no }}){% endif %}
+                </td>
+                <td class="py-3 px-4 text-xs font-semibold text-slate-700">{{ s.vehicle_type_allowed }}</td>
+                <td class="py-3 px-4 font-bold text-slate-900">₹{{ "%.2f"|format(s.base_rate_per_hour or 0) }}</td>
+                <td class="py-3 px-4">
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ badge_styles.get(s.status|string|upper, 'bg-slate-100 text-slate-700 border-slate-200') }}">
+                    {{ s.status }}
+                  </span>
+                </td>
+                <td class="py-3 px-4">
+                  <div class="flex items-center justify-end gap-2">
+                    <form method="POST" class="flex items-center gap-1.5 m-0">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <input type="hidden" name="form_type" value="update_slot_status">
                       <input type="hidden" name="slot_id" value="{{ s.id }}">
-                      <select name="status" class="form-select form-select-sm" aria-label="Status for {{ s.label }}">
+                      <select name="status" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold">
                         {% for st in slot_statuses %}
                           <option value="{{ st }}" {% if s.status == st %}selected{% endif %}>{{ st }}</option>
                         {% endfor %}
                       </select>
-                      <button class="btn btn-secondary btn-sm">Save</button>
+                      <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white text-xs font-bold transition">
+                        Save
+                      </button>
                     </form>
-                  </td>
-                </tr>
-              {% else %}
-                <tr><td colspan="6" class="text-center text-muted py-4">No slots yet. Create your first slot above.</td></tr>
-              {% endfor %}
-              <tr id="noMatch" class="d-none">
-                <td colspan="6" class="text-center text-muted py-4">No slots match your filter.</td>
+
+                    <form method="POST" class="m-0" onsubmit="return confirm('Permanently delete slot {{ s.label }}?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="form_type" value="delete_slot">
+                      <input type="hidden" name="slot_id" value="{{ s.id }}">
+                      <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold transition">
+                        Delete
+                      </button>
+                    </form>
+                  </div>
+                </td>
               </tr>
-            </tbody>
-          </table>
+            {% else %}
+              <tr><td colspan="6" class="py-8 text-center text-xs text-slate-500">No slots configured yet. Create your first slot above.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Facility Booking History -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Facility Booking History</h2>
+          <p class="text-xs text-slate-500">Recent advance and on-time reservations at {{ facility.name }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <form method="GET" class="m-0">
+            <select name="status" onchange="this.form.submit()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold">
+              <option value="">All statuses</option>
+              {% for st in booking_statuses %}
+                <option value="{{ st }}" {% if st == status_filter %}selected{% endif %}>{{ st|replace('_', ' ')|title }}</option>
+              {% endfor %}
+            </select>
+          </form>
+          <span class="px-3 py-1 rounded-full bg-slate-900 text-white text-xs font-bold">{{ facility_bookings|length }} Records</span>
+          <a href="{{ url_for('booking.bookings_list_or_create', facility_id=facility.id) }}" class="text-xs font-bold text-purple-600 hover:underline">Full ledger →</a>
         </div>
       </div>
-    </div>
 
-    {# ---------- Policy settings ---------- #}
-    <div class="card shadow-sm mt-4">
-      <div class="card-body">
-        <h5>Facility Policy Settings</h5>
-        <form method="POST" class="row g-3">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="form_type" value="update_settings">
-
-          <div class="col-12"><h6 class="text-secondary mb-0">Booking &amp; overstay</h6></div>
-          <div class="col-md-3">
-            <label class="form-label" for="grace_minutes">No-Show Grace (min)</label>
-            <input type="number" id="grace_minutes" name="grace_minutes" class="form-control"
-                   min="0" max="1440" value="{{ settings.grace_minutes }}" required>
-            <div class="form-text">Time a booking is held after its start.</div>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label" for="hold_minutes">Payment Hold (min)</label>
-            <input type="number" id="hold_minutes" name="hold_minutes" class="form-control"
-                   min="1" max="1440" value="{{ settings.hold_minutes }}" required>
-            <div class="form-text">Slot is held while payment completes.</div>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label" for="overstay_grace_minutes">Overstay Grace (min)</label>
-            <input type="number" id="overstay_grace_minutes" name="overstay_grace_minutes" class="form-control"
-                   min="0" max="1440" value="{{ settings.overstay_grace_minutes }}" required>
-            <div class="form-text">Free time after booking ends.</div>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label" for="overstay_rate_multiplier">Overstay Multiplier</label>
-            <input type="number" id="overstay_rate_multiplier" step="0.1" min="1" max="10"
-                   name="overstay_rate_multiplier" class="form-control"
-                   value="{{ settings.overstay_rate_multiplier }}" required>
-            <div class="form-text">e.g. 1.5 = 50% extra per hour.</div>
-          </div>
-
-          <div class="col-12 mt-4"><h6 class="text-secondary mb-0">Cancellation refunds (% of amount)</h6></div>
-          <div class="col-md-4">
-            <label class="form-label" for="refund_24h">Refund &ge; 24h before (%)</label>
-            <input type="number" id="refund_24h" name="refund_24h" class="form-control"
-                   min="0" max="100" value="{{ policy.hours_24_plus }}" required>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label" for="refund_2_to_24h">Refund 2–24h before (%)</label>
-            <input type="number" id="refund_2_to_24h" name="refund_2_to_24h" class="form-control"
-                   min="0" max="100" value="{{ policy.hours_2_to_24 }}" required>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label" for="refund_under_2h">Refund &lt; 2h before (%)</label>
-            <input type="number" id="refund_under_2h" name="refund_under_2h" class="form-control"
-                   min="0" max="100" value="{{ policy.under_2_hours }}" required>
-          </div>
-
-          <div class="col-12">
-            <button class="btn btn-primary">Save Settings</button>
-          </div>
-        </form>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <th class="pb-3">Booking Code</th>
+              <th class="pb-3">Customer</th>
+              <th class="pb-3">Vehicle Plate</th>
+              <th class="pb-3">Slot</th>
+              <th class="pb-3">Window (UTC)</th>
+              <th class="pb-3">Collected</th>
+              <th class="pb-3 text-right">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-sm">
+            {% for b in facility_bookings %}
+              <tr class="hover:bg-slate-50">
+                <td class="py-3">
+                  <a href="{{ url_for('booking.booking_detail', booking_id=b.id) }}" class="font-bold text-purple-600 hover:underline">
+                    {{ b.booking_code }}
+                  </a>
+                </td>
+                <td class="py-3 font-medium text-slate-800">{{ b.user.name }}</td>
+                <td class="py-3">
+                  <span class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 font-mono text-xs font-bold text-slate-900">
+                    {{ b.vehicle.reg_no }}
+                  </span>
+                </td>
+                <td class="py-3 font-bold text-slate-900">{{ b.slot.label }}</td>
+                <td class="py-3 text-xs text-slate-500">{{ b.start_time.strftime('%Y-%m-%d %H:%M') }} &rarr; {{ b.end_time.strftime('%H:%M') }}</td>
+                <td class="py-3 font-bold text-slate-900">₹{{ "%.2f"|format(b.estimated_amount) }}</td>
+                <td class="py-3 text-right">
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ badge_styles.get(b.status, 'bg-slate-100 text-slate-700 border-slate-200') }}">
+                    {{ b.status }}
+                  </span>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="7" class="py-8 text-center text-xs text-slate-500">No bookings recorded for this facility yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
-  </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Facility Policy & Refund Settings -->
+    {% if settings and policy %}
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+      <h2 class="text-base font-extrabold text-slate-900 mb-1">Facility Grace, Overstay &amp; Refund Policies</h2>
+      <p class="text-xs text-slate-500 mb-5">Configure automated no-show hold releases, overstay multipliers, and cancellation tiers</p>
+
+      <form method="POST" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="form_type" value="update_settings">
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">No-Show Grace (min)</label>
+          <input type="number" name="grace_minutes" min="0" max="1440" value="{{ settings.grace_minutes }}" required
+                 class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Payment Hold (min)</label>
+          <input type="number" name="hold_minutes" min="1" max="1440" value="{{ settings.hold_minutes }}" required
+                 class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Overstay Grace (min)</label>
+          <input type="number" name="overstay_grace_minutes" min="0" max="1440" value="{{ settings.overstay_grace_minutes }}" required
+                 class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Overstay Multiplier (x)</label>
+          <input type="number" step="0.1" min="1" max="10" name="overstay_rate_multiplier" value="{{ settings.overstay_rate_multiplier }}" required
+                 class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Refund &ge; 24h (%)</label>
+          <input type="number" name="refund_24h" min="0" max="100" value="{{ policy.hours_24_plus }}" required
+                 class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Refund 2–24h (%)</label>
+          <input type="number" name="refund_2_to_24h" min="0" max="100" value="{{ policy.hours_2_to_24 }}" required
+                 class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Refund &lt; 2h (%)</label>
+          <input type="number" name="refund_under_2h" min="0" max="100" value="{{ policy.under_2_hours }}" required
+                 class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+        </div>
+        <div class="flex items-end">
+          <button type="submit" class="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
+            Save Policy Settings
+          </button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </main>
+
   <script>
     (function () {
-      document.querySelectorAll('.stat-card[data-border-tone]').forEach(function (card) {
-        var tone = card.dataset.borderTone;
-        if (tone) {
-          card.style.borderLeftColor = 'var(--bs-' + tone + ')';
-        }
-      });
-
-      var search = document.getElementById('slotSearch');
-      var filter = document.getElementById('statusFilter');
-      var rows = Array.prototype.slice.call(document.querySelectorAll('#slotRows tr[data-search]'));
-      var noMatch = document.getElementById('noMatch');
-      var counter = document.getElementById('visibleCount');
+      const search = document.getElementById('slotSearch');
+      const filter = document.getElementById('statusFilter');
+      const rows = Array.from(document.querySelectorAll('#slotRows tr[data-search]'));
+      const counter = document.getElementById('visibleCount');
 
       function apply() {
-        var q = search ? (search.value || '').trim().toLowerCase() : '';
-        var st = filter ? filter.value : '';
-        var shown = 0;
-        rows.forEach(function (tr) {
-          var ok = (!q || tr.dataset.search.indexOf(q) !== -1) && (!st || tr.dataset.status === st);
-          tr.classList.toggle('d-none', !ok);
+        const q = search ? search.value.trim().toLowerCase() : '';
+        const st = filter ? filter.value : '';
+        let shown = 0;
+        rows.forEach((tr) => {
+          const ok = (!q || tr.dataset.search.includes(q)) && (!st || tr.dataset.status === st);
+          tr.classList.toggle('hidden', !ok);
           if (ok) shown++;
         });
         if (counter) counter.textContent = shown;
-        if (noMatch && rows.length) noMatch.classList.toggle('d-none', shown !== 0);
       }
-
       if (search) search.addEventListener('input', apply);
       if (filter) filter.addEventListener('change', apply);
     })();
   </script>
 </body>
 </html>
-```[cite: 3]
-
-Remember to switch VS Code's Python interpreter (`Ctrl+Shift+P` → **Python: Select Interpreter**) to `.\venv\Scripts\python.exe` so Pylance stops reporting standard-library warnings from Python 3.13.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In — SpotIQ Smart Parking</title>
+  <title>Sign in — SpotIQ</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
   <style>
@@ -11,190 +11,179 @@
     body { font-family: 'Plus Jakarta Sans', sans-serif; }
   </style>
 </head>
-<body class="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+<div class="min-h-screen grid lg:grid-cols-2">
 
-  <!-- Left Brand & Value Proposition Panel -->
-  <div class="hidden lg:flex lg:w-5/12 bg-slate-900 text-white p-12 flex-col justify-between relative overflow-hidden">
-    <div class="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(124,58,237,0.28),transparent_55%)]"></div>
-    
-    <div class="relative z-10 flex items-center gap-3">
-      <div class="h-11 w-11 rounded-xl bg-purple-600 flex items-center justify-center shadow-lg shadow-purple-600/30">
-        <i class="ph-fill ph-car-profile text-2xl text-white"></i>
+  <!-- Brand panel -->
+  <aside class="hidden lg:flex flex-col justify-between p-12 text-white bg-gradient-to-br from-slate-900 via-purple-900 to-purple-700 relative overflow-hidden">
+    <div class="absolute -top-24 -right-24 h-96 w-96 rounded-full bg-purple-500/20 blur-3xl"></div>
+    <div class="absolute bottom-0 -left-20 h-80 w-80 rounded-full bg-indigo-500/20 blur-3xl"></div>
+
+    <a href="{{ url_for('auth.login') }}" class="relative flex items-center gap-3">
+      <div class="h-11 w-11 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center">
+        <i class="ph-fill ph-car-profile text-2xl"></i>
       </div>
       <span class="text-2xl font-extrabold tracking-tight">SpotIQ</span>
-    </div>
+    </a>
 
-    <div class="relative z-10 space-y-6 max-w-md">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-400/20 text-purple-300 text-xs font-semibold">
-        <i class="ph-fill ph-sparkle"></i> Sensor-Free Smart Parking OS
-      </div>
-      <h2 class="text-4xl font-extrabold leading-tight">
-        Frictionless parking for drivers. Complete control for operators.
-      </h2>
-      <p class="text-slate-400 text-sm leading-relaxed">
-        One unified gateway. Drivers get instant digital reservations and QR passes, while Facility Admins manage live slot inventory, pricing policies, and revenue analytics.
+    <div class="relative max-w-md">
+      <h2 class="text-4xl font-extrabold leading-tight tracking-tight">Parking that plans around you.</h2>
+      <p class="mt-4 text-purple-100/80 text-sm leading-relaxed">
+        Pre-book, walk in, or let the system find the closest free slot to your entry gate. Fewer queues, fewer disputes, one pass.
       </p>
+      <ul class="mt-8 space-y-4 text-sm">
+        <li class="flex items-start gap-3"><i class="ph-fill ph-sparkle text-purple-300 text-lg mt-0.5"></i><span><b>Gate-aware recommendations</b><br><span class="text-purple-100/70">Slots ranked by distance, price and floor.</span></span></li>
+        <li class="flex items-start gap-3"><i class="ph-fill ph-qr-code text-purple-300 text-lg mt-0.5"></i><span><b>Digital gate pass</b><br><span class="text-purple-100/70">Receipt-less entry and exit with one code.</span></span></li>
+        <li class="flex items-start gap-3"><i class="ph-fill ph-buildings text-purple-300 text-lg mt-0.5"></i><span><b>Multi-facility isolation</b><br><span class="text-purple-100/70">Operators see only the facility they run.</span></span></li>
+      </ul>
     </div>
 
-    <div class="relative z-10 grid grid-cols-2 gap-4 pt-8 border-t border-slate-800 text-xs text-slate-400">
-      <div>
-        <p class="text-white font-bold text-sm">Driver Portal</p>
-        <p class="mt-0.5">Reserve slots &amp; track active sessions</p>
-      </div>
-      <div>
-        <p class="text-white font-bold text-sm">Admin Command</p>
-        <p class="mt-0.5">Manage floors, zones, gates &amp; rates</p>
-      </div>
-    </div>
-  </div>
+    <p class="relative text-xs text-purple-200/60">© SpotIQ · Team TechTrio</p>
+  </aside>
 
-  <!-- Right Authentication Form -->
-  <div class="flex-1 flex items-center justify-center p-6 sm:p-12">
-    <div class="w-full max-w-[420px]">
-      <!-- Mobile Logo -->
-      <div class="lg:hidden flex items-center justify-center gap-2.5 mb-8">
-        <div class="h-10 w-10 rounded-xl bg-purple-600 flex items-center justify-center text-white">
-          <i class="ph-fill ph-car-profile text-xl"></i>
-        </div>
-        <span class="text-2xl font-extrabold text-slate-900">SpotIQ</span>
-      </div>
+  <!-- Form panel -->
+  <main class="flex items-center justify-center px-5 py-10 sm:px-12">
+    <div class="w-full max-w-md">
+      <a href="{{ url_for('auth.login') }}" class="lg:hidden flex items-center gap-2.5 mb-8">
+        <div class="h-10 w-10 rounded-xl bg-purple-600 text-white flex items-center justify-center"><i class="ph-fill ph-car-profile text-xl"></i></div>
+        <span class="text-xl font-extrabold tracking-tight">SpotIQ</span>
+      </a>
 
-      <div class="bg-white rounded-3xl border border-slate-200/80 shadow-xl shadow-slate-200/40 p-8 sm:p-10">
-        <div class="mb-7">
-          <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Welcome back</h1>
-          <p class="text-slate-500 text-sm mt-1">Sign in to access your Driver or Admin workspace</p>
-        </div>
+      <h1 class="text-3xl font-extrabold tracking-tight">Welcome back</h1>
+      <p class="text-sm text-slate-500 mt-1.5">Sign in to continue to your workspace.</p>
 
-        <!-- Flash Alerts -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            <div class="space-y-2.5 mb-6">
-              {% for category, message in messages %}
-                {% set alert_style = {
-                  'danger': 'bg-rose-50 text-rose-700 border-rose-200',
-                  'error': 'bg-rose-50 text-rose-700 border-rose-200',
-                  'success': 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                  'warning': 'bg-amber-50 text-amber-800 border-amber-200'
-                }.get(category, 'bg-slate-50 text-slate-700 border-slate-200') %}
-                <div class="px-4 py-3 rounded-xl border text-xs font-semibold flex items-start gap-2.5 {{ alert_style }}">
-                  <i class="ph-fill ph-info text-base shrink-0 mt-0.5"></i>
-                  <span>{{ message }}</span>
-                </div>
-              {% endfor %}
-            </div>
-          {% endif %}
-        {% endwith %}
-
-        <form method="POST" action="{{ url_for('auth.login') }}" id="loginForm" class="space-y-5" novalidate>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          {% if request.args.get('next') %}
-            <input type="hidden" name="next" value="{{ request.args.get('next') }}">
-          {% endif %}
-
-          <div>
-            <label for="email" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-              Email Address
-            </label>
-            <div class="relative">
-              <i class="ph ph-envelope-simple absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></i>
-              <input type="email" id="email" name="email" value="{{ email or '' }}"
-                     class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10 outline-none transition"
-                     placeholder="name@company.com" required autocomplete="email">
-            </div>
-            <p id="emailError" class="hidden text-xs font-medium text-rose-600 mt-1">Please enter a valid email address.</p>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="mt-6 space-y-2" role="alert">
+            {% for category, message in messages %}
+              <div class="flex items-start gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium
+                {% if category == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+                {% elif category in ['danger', 'error'] %}bg-rose-50 text-rose-800 border-rose-200
+                {% else %}bg-blue-50 text-blue-800 border-blue-200{% endif %}">
+                <i class="ph-fill {% if category in ['danger','error'] %}ph-warning-circle{% elif category == 'success' %}ph-check-circle{% else %}ph-info{% endif %} text-lg mt-px"></i>
+                <span>{{ message }}</span>
+              </div>
+            {% endfor %}
           </div>
+        {% endif %}
+      {% endwith %}
 
-          <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label for="password" class="block text-xs font-bold text-slate-600 uppercase tracking-wider">
-                Password
+      <form method="POST" action="{{ url_for('auth.login') }}" id="loginForm" class="mt-7 space-y-5" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ next_page }}">
+
+        <!-- Portal switch (pure CSS radios) -->
+        <fieldset>
+          <legend class="sr-only">Sign in as</legend>
+          <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-200/70 rounded-2xl">
+            <div>
+              <input type="radio" id="portalCustomer" name="portal" value="customer" class="peer sr-only" {% if portal != 'admin' %}checked{% endif %}>
+              <label for="portalCustomer" class="flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-slate-500 cursor-pointer transition peer-checked:bg-white peer-checked:text-purple-700 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500">
+                <i class="ph-fill ph-steering-wheel text-lg"></i> Driver
               </label>
             </div>
-            <div class="relative">
-              <i class="ph ph-lock-simple absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></i>
-              <input type="password" id="password" name="password"
-                     class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10 outline-none transition"
-                     placeholder="••••••••" required autocomplete="current-password">
-              <button type="button" id="togglePassword" aria-label="Toggle password visibility"
-                      class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                <i class="ph ph-eye text-lg" id="eyeIcon"></i>
-              </button>
+            <div>
+              <input type="radio" id="portalAdmin" name="portal" value="admin" class="peer sr-only" {% if portal == 'admin' %}checked{% endif %}>
+              <label for="portalAdmin" class="flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-slate-500 cursor-pointer transition peer-checked:bg-slate-900 peer-checked:text-white peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500">
+                <i class="ph-fill ph-shield-check text-lg"></i> Operator
+              </label>
             </div>
-            <p id="passwordError" class="hidden text-xs font-medium text-rose-600 mt-1">Password is required.</p>
           </div>
+        </fieldset>
 
-          <div class="flex items-center justify-between">
-            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-              <input type="checkbox" name="remember" value="1"
-                     class="w-4 h-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500">
-              <span class="text-xs font-medium text-slate-600">Keep me signed in</span>
-            </label>
-            <span class="text-xs font-semibold text-purple-600 flex items-center gap-1">
-              <i class="ph-fill ph-shield-check"></i> Role-aware SSO
-            </span>
+        <div>
+          <label for="email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Email address</label>
+          <div class="relative">
+            <i class="ph ph-envelope-simple absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></i>
+            <input id="email" name="email" type="email" inputmode="email" autocomplete="email" autofocus required maxlength="254"
+                   value="{{ email }}" placeholder="you@example.com"
+                   class="w-full pl-11 pr-4 py-3 bg-white border rounded-xl text-sm font-medium outline-none transition focus:ring-4 focus:ring-purple-100 focus:border-purple-500 {{ 'border-rose-400' if errors.get('email') else 'border-slate-200' }}">
           </div>
-
-          <button type="submit" id="submitBtn"
-                  class="w-full py-3.5 px-4 bg-purple-600 hover:bg-purple-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-lg shadow-purple-600/25 transition flex items-center justify-center gap-2">
-            <span>Sign In to Workspace</span>
-            <i class="ph-bold ph-arrow-right"></i>
-          </button>
-        </form>
-
-        <div class="mt-7 pt-6 border-t border-slate-100 text-center">
-          <p class="text-sm text-slate-600">
-            Don't have a SpotIQ account?
-            <a href="{{ url_for('auth.register') }}" class="font-bold text-purple-600 hover:text-purple-700">
-              Create account
-            </a>
-          </p>
+          <p data-error-for="email" class="mt-1.5 text-xs font-semibold text-rose-600 {{ '' if errors.get('email') else 'hidden' }}">{{ errors.get('email', '') }}</p>
         </div>
-      </div>
+
+        <div>
+          <label for="password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Password</label>
+          <div class="relative">
+            <i class="ph ph-lock-key absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></i>
+            <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"
+                   placeholder="Enter your password"
+                   class="w-full pl-11 pr-12 py-3 bg-white border rounded-xl text-sm font-medium outline-none transition focus:ring-4 focus:ring-purple-100 focus:border-purple-500 {{ 'border-rose-400' if errors.get('password') else 'border-slate-200' }}">
+            <button type="button" id="togglePw" aria-label="Show password" class="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+              <i class="ph ph-eye text-lg" id="togglePwIcon"></i>
+            </button>
+          </div>
+          <p id="capsWarn" class="hidden mt-1.5 text-xs font-semibold text-amber-600"><i class="ph-fill ph-warning"></i> Caps Lock is on</p>
+          <p data-error-for="password" class="mt-1.5 text-xs font-semibold text-rose-600 {{ '' if errors.get('password') else 'hidden' }}">{{ errors.get('password', '') }}</p>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <label class="flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
+            <input type="checkbox" name="remember" class="h-4 w-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500">
+            Keep me signed in
+          </label>
+          <span class="text-xs text-slate-400">Locks after 5 failed attempts</span>
+        </div>
+
+        <button type="submit" id="submitBtn"
+                class="w-full py-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-70 text-white text-sm font-bold shadow-lg shadow-purple-600/25 transition flex items-center justify-center gap-2">
+          <span id="submitLabel">Sign in</span>
+          <i class="ph-bold ph-arrow-right" id="submitIcon"></i>
+        </button>
+      </form>
+
+      <p class="mt-8 text-center text-sm text-slate-500">
+        New to SpotIQ?
+        <a href="{{ url_for('auth.register') }}" class="font-bold text-purple-600 hover:text-purple-700">Create an account</a>
+      </p>
     </div>
-  </div>
+  </main>
+</div>
 
-  <script>
-    (function () {
-      const form = document.getElementById('loginForm');
-      const emailInput = document.getElementById('email');
-      const passInput = document.getElementById('password');
-      const toggleBtn = document.getElementById('togglePassword');
-      const eyeIcon = document.getElementById('eyeIcon');
+<script>
+(function () {
+  const form = document.getElementById('loginForm');
+  const email = document.getElementById('email');
+  const pw = document.getElementById('password');
+  const btn = document.getElementById('submitBtn');
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-      toggleBtn.addEventListener('click', () => {
-        const isPwd = passInput.type === 'password';
-        passInput.type = isPwd ? 'text' : 'password';
-        eyeIcon.className = isPwd ? 'ph ph-eye-slash text-lg' : 'ph ph-eye text-lg';
-      });
+  function setError(name, msg) {
+    const el = document.querySelector('[data-error-for="' + name + '"]');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('hidden', !msg);
+  }
 
-      form.addEventListener('submit', (e) => {
-        let valid = true;
-        const emailVal = emailInput.value.trim();
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  document.getElementById('togglePw').addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    document.getElementById('togglePwIcon').className = 'ph ' + (show ? 'ph-eye-slash' : 'ph-eye') + ' text-lg';
+  });
 
-        if (!emailRegex.test(emailVal)) {
-          document.getElementById('emailError').classList.remove('hidden');
-          emailInput.classList.add('border-rose-500');
-          valid = false;
-        } else {
-          document.getElementById('emailError').classList.add('hidden');
-          emailInput.classList.remove('border-rose-500');
-        }
+  pw.addEventListener('keyup', (e) => {
+    document.getElementById('capsWarn').classList.toggle('hidden', !(e.getModifierState && e.getModifierState('CapsLock')));
+  });
 
-        if (!passInput.value) {
-          document.getElementById('passwordError').classList.remove('hidden');
-          passInput.classList.add('border-rose-500');
-          valid = false;
-        } else {
-          document.getElementById('passwordError').classList.add('hidden');
-          passInput.classList.remove('border-rose-500');
-        }
+  email.addEventListener('blur', () => {
+    const v = email.value.trim();
+    setError('email', v && !emailRe.test(v) ? 'Enter a valid email address.' : '');
+  });
 
-        if (!valid) {
-          e.preventDefault();
-        }
-      });
-    })();
-  </script>
+  form.addEventListener('submit', (e) => {
+    let ok = true;
+    const v = email.value.trim();
+    if (!v) { setError('email', 'Enter your email address.'); ok = false; }
+    else if (!emailRe.test(v)) { setError('email', 'Enter a valid email address.'); ok = false; }
+    else setError('email', '');
+    if (!pw.value) { setError('password', 'Enter your password.'); ok = false; }
+    else setError('password', '');
+    if (!ok) { e.preventDefault(); return; }
+    btn.disabled = true;
+    document.getElementById('submitLabel').textContent = 'Signing in…';
+    document.getElementById('submitIcon').className = 'ph-bold ph-circle-notch animate-spin';
+  });
+})();
+</script>
 </body>
 </html>

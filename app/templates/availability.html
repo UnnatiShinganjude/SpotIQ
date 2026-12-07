@@ -1,144 +1,228 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Slot Availability — {{ facility.name }}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Parking Booking — SpotIQ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  </style>
 </head>
-<body class="bg-light">
-  <nav class="navbar navbar-dark bg-dark px-4">
-    <a class="navbar-brand" href="{{ url_for('auth.dashboard') }}">SpotIQ</a>
-    <div class="d-flex gap-2">
-      <a href="{{ url_for('facility.list_facilities') }}" class="btn btn-outline-light btn-sm">Facilities</a>
-      <a href="{{ url_for('booking.bookings_list_or_create') }}" class="btn btn-outline-light btn-sm">My Bookings</a>
-      <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <a href="{{ url_for('auth.dashboard') }}" class="flex items-center gap-2.5">
+          <div class="h-9 w-9 rounded-xl bg-purple-600 text-white flex items-center justify-center">
+            <i class="ph-fill ph-car-profile text-xl"></i>
+          </div>
+          <span class="text-xl font-extrabold tracking-tight">SpotIQ</span>
+        </a>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ 'bg-slate-900 text-white' if is_admin else 'bg-purple-50 text-purple-700' }}">
+          {{ 'Admin Assisted Booking' if is_admin else 'Smart Slot Finder' }}
+        </span>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="{{ url_for('facility.manage_vehicles') }}" class="text-xs font-bold text-slate-600 hover:text-purple-600">
+          + Verify Vehicle
+        </a>
+        <a href="{{ url_for('auth.dashboard') }}" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">
+          Dashboard
+        </a>
+      </div>
     </div>
-  </nav>
+  </header>
 
-  <div class="container py-4">
-    <h3>Recommended Slots — {{ facility.name }}</h3>
-    <p class="text-muted">{{ facility.address }} ({{ facility.area }})</p>
-
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
     {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-        <div class="alert alert-{{ category }}">{{ message }}</div>
-      {% endfor %}
+      {% if messages %}
+        <div class="space-y-2">
+          {% for category, message in messages %}
+            <div class="px-4 py-3 rounded-xl border text-sm font-semibold
+              {% if category == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+              {% elif category in ['danger', 'error'] %}bg-rose-50 text-rose-800 border-rose-200
+              {% else %}bg-blue-50 text-blue-800 border-blue-200{% endif %}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
     {% endwith %}
 
-    <div class="card shadow-sm mb-4">
-      <div class="card-body">
-        <form method="GET" class="row g-3">
-          {% if vehicles %}
-            <div class="col-md-3">
-              <label class="form-label">Vehicle</label>
-              <select name="vehicle_id" class="form-select">
-                {% for v in vehicles %}
-                  <option value="{{ v.id }}" {% if selected_vehicle and v.id == selected_vehicle.id %}selected{% endif %}>
-                    {{ v.reg_no }} ({{ v.vehicle_type }})
-                  </option>
-                {% endfor %}
-              </select>
-            </div>
-          {% else %}
-            <div class="col-md-3">
-              <label class="form-label">Vehicle Type</label>
-              <select name="vehicle_type" class="form-select">
-                <option value="FOUR_WHEELER" {% if vehicle_type == 'FOUR_WHEELER' %}selected{% endif %}>FOUR_WHEELER</option>
-                <option value="TWO_WHEELER" {% if vehicle_type == 'TWO_WHEELER' %}selected{% endif %}>TWO_WHEELER</option>
-              </select>
-            </div>
-          {% endif %}
-
-          <div class="col-md-3">
-            <label class="form-label">Start Time (UTC)</label>
-            <input type="datetime-local" name="start_time" value="{{ start_input }}" class="form-control" required>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">End Time (UTC)</label>
-            <input type="datetime-local" name="end_time" value="{{ end_input }}" class="form-control" required>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Entry Gate</label>
-            <select name="gate_id" class="form-select">
-              <option value="">Any Gate</option>
-              {% for g in gates %}
-                <option value="{{ g.id }}" {% if gate_id == g.id %}selected{% endif %}>{{ g.name }} ({{ g.gate_type }})</option>
+    <!-- Search & Gate Filter Bar -->
+    <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
+      <form method="GET" action="{{ url_for('booking.search_and_book') }}" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 items-end">
+        {% if is_admin %}
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Customer</label>
+            <select name="customer_id" onchange="this.form.submit()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+              {% for c in customers %}
+                <option value="{{ c.id }}" {% if c.id == target_user_id %}selected{% endif %}>{{ c.name }} ({{ c.phone }})</option>
               {% endfor %}
             </select>
           </div>
+        {% endif %}
 
-          <div class="col-md-2">
-            <label class="form-label">Distance Weight</label>
-            <input type="number" step="0.05" name="w_distance" value="{{ weights.distance }}" class="form-control">
-          </div>
-          <div class="col-md-2">
-            <label class="form-label">Floor Weight</label>
-            <input type="number" step="0.05" name="w_floor" value="{{ weights.floor }}" class="form-control">
-          </div>
-          <div class="col-md-2">
-            <label class="form-label">Price Weight</label>
-            <input type="number" step="0.05" name="w_price" value="{{ weights.price }}" class="form-control">
-          </div>
-          <div class="col-md-3 d-flex align-items-end">
-            <button type="submit" class="btn btn-primary w-100">Find Best Slots</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <h5>Available Slots ({{ recommendations|length }})</h5>
-        <table class="table table-hover align-middle mt-2">
-          <thead>
-            <tr>
-              <th>Slot</th>
-              <th>Floor / Zone</th>
-              <th>Type</th>
-              <th>Rate / Hr</th>
-              <th>Est. Total</th>
-              <th>Score</th>
-              <th>Hold Slot</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in recommendations %}
-              <tr>
-                <td><strong>{{ item.slot.label }}</strong></td>
-                <td>Floor {{ item.slot.zone.floor.floor_no }} / {{ item.slot.zone.zone_name }}</td>
-                <td>{{ item.slot.vehicle_type_allowed }}</td>
-                <td>Rs {{ item.slot.base_rate_per_hour }}</td>
-                <td>Rs {{ item.estimated_amount }} ({{ item.duration_hours }}h)</td>
-                <td><span class="badge bg-success">{{ item.score }}</span></td>
-                <td>
-                  {% if vehicles %}
-                    <form method="POST" action="{{ url_for('booking.bookings_list_or_create') }}" class="d-flex gap-2">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                      <input type="hidden" name="facility_id" value="{{ facility.id }}">
-                      <input type="hidden" name="slot_id" value="{{ item.slot.id }}">
-                      <input type="hidden" name="vehicle_id" value="{{ selected_vehicle.id }}">
-                      {% if gate_id %}
-                        <input type="hidden" name="gate_id" value="{{ gate_id }}">
-                      {% endif %}
-                      <input type="hidden" name="start_time" value="{{ start_input }}">
-                      <input type="hidden" name="end_time" value="{{ end_input }}">
-                      <button type="submit" class="btn btn-sm btn-primary">Reserve Hold</button>
-                    </form>
-                  {% else %}
-                    <a href="{{ url_for('facility.manage_vehicles') }}" class="btn btn-sm btn-outline-secondary">Add Vehicle First</a>
-                  {% endif %}
-                </td>
-              </tr>
-            {% else %}
-              <tr>
-                <td colspan="7" class="text-muted">No available slots for this time window and vehicle type.</td>
-              </tr>
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Parking Facility</label>
+          <select name="facility_id" onchange="this.form.submit()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+            {% for f in facilities %}
+              <option value="{{ f.id }}" {% if selected_facility and f.id == selected_facility.id %}selected{% endif %}>{{ f.name }}</option>
             {% endfor %}
-          </tbody>
-        </table>
-      </div>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Entry Gate</label>
+          <select name="gate_id" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+            {% for g in entry_gates %}
+              <option value="{{ g.id }}" {% if g.id == selected_gate_id %}selected{% endif %}>{{ g.name }}</option>
+            {% else %}
+              <option value="">Main Entrance</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Verified Vehicle</label>
+          <select name="vehicle_id" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+            {% for v in vehicles %}
+              <option value="{{ v.id }}" {% if v.id == selected_vehicle_id %}selected{% endif %}>
+                {{ v.reg_no }} ({{ '2W' if v.vehicle_type == 'TWO_WHEELER' else '4W' }})
+              </option>
+            {% else %}
+              <option value="">No verified vehicles</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Booking Type</label>
+          <select name="booking_mode" id="bookingMode" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+            <option value="ON_TIME" {% if booking_mode == 'ON_TIME' %}selected{% endif %}>On-Time (Park Now)</option>
+            <option value="ADVANCE" {% if booking_mode == 'ADVANCE' %}selected{% endif %}>Advance Reservation</option>
+          </select>
+        </div>
+
+        <div class="flex gap-2">
+          <div class="w-24">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Hours</label>
+            <input type="number" name="duration_hours" min="1" max="24" value="{{ duration_hours }}"
+                   class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+          </div>
+          <button type="submit" class="flex-1 py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm rounded-xl shadow-sm transition">
+            Find Slots
+          </button>
+        </div>
+
+        <div id="advanceTimeWrapper" class="lg:col-span-2 {% if booking_mode != 'ADVANCE' %}hidden{% endif %}">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Arrival Date &amp; Time (UTC)</label>
+          <input type="datetime-local" name="start_time" value="{{ start_time_str }}"
+                 class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+        </div>
+      </form>
     </div>
-  </div>
+
+    {% if not vehicles %}
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center">
+        <p class="text-sm font-bold text-amber-900">No verified vehicle selected for this account.</p>
+        <p class="text-xs text-amber-800 mt-1">Verify a license plate first so SpotIQ can match compatible Two-Wheeler or Four-Wheeler slots.</p>
+        <a href="{{ url_for('facility.manage_vehicles') }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold">
+          Register &amp; Verify Vehicle
+        </a>
+      </div>
+    {% elif recommended_slots %}
+      <!-- Recommended & Available Slots Grid -->
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">
+            Available Slots ({{ recommended_slots|length }})
+          </h2>
+          <p class="text-xs text-slate-500">
+            Sorted by proximity to your selected entry gate, floor access, and hourly rate
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {% for item in recommended_slots %}
+          {% set s = item.slot %}
+          <div class="bg-white rounded-3xl border-2 {{ 'border-purple-500 shadow-lg shadow-purple-600/10' if item.is_recommended else 'border-slate-200/80 shadow-sm' }} p-6 flex flex-col justify-between relative">
+            {% if item.is_recommended %}
+              <div class="absolute -top-3 right-5 px-3 py-1 rounded-full bg-purple-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-sm flex items-center gap-1">
+                <i class="ph-fill ph-sparkle"></i> #{{ item.rank }} Gate Recommended
+              </div>
+            {% endif %}
+
+            <div>
+              <div class="flex items-start justify-between mb-3">
+                <div>
+                  <span class="text-2xl font-extrabold text-slate-900">{{ s.label }}</span>
+                  <p class="text-xs font-semibold text-slate-500">
+                    {{ s.zone.zone_name if s.zone else 'Main Zone' }} • Floor {{ s.zone.floor.floor_no if (s.zone and s.zone.floor) else 0 }}
+                  </p>
+                </div>
+                <div class="text-right">
+                  <span class="text-lg font-extrabold text-purple-700">₹{{ "%.0f"|format(item.estimated_amount) }}</span>
+                  <span class="block text-[11px] text-slate-400">for {{ item.duration_hours }} hr(s)</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 my-4 p-3 rounded-2xl bg-slate-50 text-xs">
+                <div>
+                  <span class="text-slate-400 block text-[10px] uppercase font-bold">Gate Distance</span>
+                  <span class="font-bold text-slate-800">{{ item.breakdown.distance_m }} meters</span>
+                </div>
+                <div>
+                  <span class="text-slate-400 block text-[10px] uppercase font-bold">Match Score</span>
+                  <span class="font-bold text-emerald-600">{{ item.score }} / 100</span>
+                </div>
+              </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('booking.search_and_book') }}" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="confirm_slot">
+              <input type="hidden" name="customer_id" value="{{ target_user_id }}">
+              <input type="hidden" name="facility_id" value="{{ selected_facility.id }}">
+              <input type="hidden" name="gate_id" value="{{ selected_gate_id or '' }}">
+              <input type="hidden" name="vehicle_id" value="{{ selected_vehicle_id }}">
+              <input type="hidden" name="booking_mode" value="{{ booking_mode }}">
+              <input type="hidden" name="duration_hours" value="{{ duration_hours }}">
+              <input type="hidden" name="start_time" value="{{ start_time_str }}">
+              <input type="hidden" name="slot_id" value="{{ s.id }}">
+
+              <button type="submit"
+                      class="w-full py-3 px-4 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2
+                      {{ 'bg-purple-600 hover:bg-purple-700 text-white shadow-md shadow-purple-600/20' if item.is_recommended else 'bg-slate-900 hover:bg-slate-800 text-white' }}">
+                <span>{{ 'Reserve Recommended Slot' if item.is_recommended else 'Select & Book Slot' }}</span>
+                <i class="ph-bold ph-arrow-right"></i>
+              </button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="bg-white rounded-3xl border border-slate-200 p-12 text-center">
+        <i class="ph ph-prohibit text-4xl text-slate-300"></i>
+        <h3 class="text-base font-bold text-slate-800 mt-2">No matching slots available</h3>
+        <p class="text-xs text-slate-500 mt-1">Try adjusting your arrival time, duration, or check another SpotIQ facility.</p>
+      </div>
+    {% endif %}
+  </main>
+
+  <script>
+    const modeSelect = document.getElementById('bookingMode');
+    const timeWrapper = document.getElementById('advanceTimeWrapper');
+    if (modeSelect && timeWrapper) {
+      modeSelect.addEventListener('change', () => {
+        timeWrapper.classList.toggle('hidden', modeSelect.value !== 'ADVANCE');
+      });
+    }
+  </script>
 </body>
 </html>

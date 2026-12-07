@@ -1,70 +1,92 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Register Facility — SpotIQ</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  </style>
 </head>
-<body class="bg-light">
-  <nav class="navbar navbar-dark bg-dark px-4">
-    <a class="navbar-brand" href="{{ url_for('auth.dashboard') }}">SpotIQ</a>
-    <div class="d-flex gap-2">
-      <a href="{{ url_for('facility.list_facilities') }}" class="btn btn-outline-light btn-sm">Facilities</a>
-      <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  {% macro field(name, label, value='', type='text', placeholder='', hint='', attrs='') %}
+    <div>
+      <label for="{{ name }}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">{{ label }}</label>
+      <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}" placeholder="{{ placeholder }}" {{ attrs|safe }}
+             class="w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm font-medium outline-none transition focus:bg-white focus:ring-4 focus:ring-purple-100 focus:border-purple-500 {{ 'border-rose-400' if errors.get(name) else 'border-slate-200' }}">
+      {% if errors.get(name) %}<p class="mt-1 text-xs font-semibold text-rose-600">{{ errors[name] }}</p>
+      {% elif hint %}<p class="mt-1 text-[11px] text-slate-400">{{ hint }}</p>{% endif %}
     </div>
-  </nav>
+  {% endmacro %}
 
-  <div class="container py-4" style="max-width: 640px;">
-    <h3 class="mb-3">Register a Parking Facility</h3>
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <a href="{{ url_for('auth.dashboard') }}" class="flex items-center gap-2.5">
+          <div class="h-9 w-9 rounded-xl bg-purple-600 text-white flex items-center justify-center"><i class="ph-fill ph-car-profile text-xl"></i></div>
+          <span class="text-xl font-extrabold tracking-tight">SpotIQ</span>
+        </a>
+        <span class="text-slate-300">/</span>
+        <span class="text-sm font-bold text-slate-700">Register facility</span>
+      </div>
+      <a href="{{ url_for('facility.list_facilities') }}" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">Back</a>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+    <h1 class="text-2xl font-extrabold tracking-tight">Register a parking facility</h1>
+    <p class="text-sm text-slate-500 mt-1">
+      {% if current_user.is_customer %}Your facility will be reviewed before it appears to drivers. You'll be able to configure it right away.
+      {% else %}Operator-created facilities go live immediately. Add floors, gates and slots next.{% endif %}
+    </p>
+
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
-        <div class="alert alert-{{ category }}">{{ message }}</div>
+        <div class="mt-5 px-4 py-3 rounded-xl border text-sm font-semibold
+          {% if category == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+          {% elif category in ['danger', 'error'] %}bg-rose-50 text-rose-800 border-rose-200
+          {% else %}bg-blue-50 text-blue-800 border-blue-200{% endif %}">{{ message }}</div>
       {% endfor %}
     {% endwith %}
 
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <form method="POST">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="mb-3">
-            <label class="form-label">Facility Name</label>
-            <input type="text" name="name" class="form-control" required>
-          </div>
-          <div class="row">
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Area / Locality</label>
-              <input type="text" name="area" class="form-control" required>
-            </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Address</label>
-              <input type="text" name="address" class="form-control" required>
-            </div>
-          </div>
-          <div class="row">
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Opening Time</label>
-              <input type="text" name="open_time" class="form-control" value="00:00">
-            </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Closing Time</label>
-              <input type="text" name="close_time" class="form-control" value="23:59">
-            </div>
-          </div>
-          <div class="row">
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Latitude (optional)</label>
-              <input type="number" step="any" name="lat" class="form-control">
-            </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Longitude (optional)</label>
-              <input type="number" step="any" name="lng" class="form-control">
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary">Submit for Approval</button>
-        </form>
+    <form method="POST" novalidate class="mt-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8 space-y-8">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <section class="space-y-4">
+        <h2 class="text-sm font-extrabold flex items-center gap-2"><i class="ph-fill ph-buildings text-purple-600 text-lg"></i> Basics</h2>
+        {{ field('name', 'Facility name', form.get('name', ''), placeholder='e.g. Phoenix Mall Parking', attrs='required maxlength="120" minlength="3"') }}
+        <div class="grid sm:grid-cols-2 gap-4">
+          {{ field('area', 'Area / locality', form.get('area', ''), placeholder='e.g. Viman Nagar', attrs='required maxlength="80"') }}
+          {{ field('address', 'Full address', form.get('address', ''), placeholder='Street, landmark, city', attrs='required maxlength="255"') }}
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-sm font-extrabold flex items-center gap-2"><i class="ph-fill ph-clock text-purple-600 text-lg"></i> Operating hours</h2>
+        <div class="grid sm:grid-cols-2 gap-4">
+          {{ field('open_time', 'Opens (HH:MM)', form.get('open_time', '00:00'), 'time') }}
+          {{ field('close_time', 'Closes (HH:MM)', form.get('close_time', '23:59'), 'time') }}
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        <h2 class="text-sm font-extrabold flex items-center gap-2"><i class="ph-fill ph-map-pin text-purple-600 text-lg"></i> Map location <span class="text-xs font-medium text-slate-400">(optional)</span></h2>
+        <div class="grid sm:grid-cols-2 gap-4">
+          {{ field('lat', 'Latitude', form.get('lat', ''), 'number', '18.5679', 'Between -90 and 90', 'step="any" min="-90" max="90"') }}
+          {{ field('lng', 'Longitude', form.get('lng', ''), 'number', '73.9143', 'Between -180 and 180', 'step="any" min="-180" max="180"') }}
+        </div>
+      </section>
+
+      <div class="flex items-center justify-end gap-3 pt-2">
+        <a href="{{ url_for('facility.list_facilities') }}" class="px-5 py-3 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-100">Cancel</a>
+        <button type="submit" class="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold shadow-lg shadow-purple-600/25 transition">
+          {{ 'Submit for approval' if current_user.is_customer else 'Create facility' }}
+        </button>
       </div>
-    </div>
-  </div>
+    </form>
+  </main>
 </body>
 </html>

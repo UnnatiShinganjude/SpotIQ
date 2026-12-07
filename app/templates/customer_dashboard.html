@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -111,7 +110,7 @@
         <div>
           <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Active Pass</p>
           <p class="text-lg font-extrabold text-slate-900 mt-0.5">
-            {{ active_booking.slot.label if active_booking else 'No Active Session' }}
+            {{ active_booking.slot.label if (active_booking and active_booking.slot) else 'No Active Session' }}
           </p>
         </div>
       </div>
@@ -122,7 +121,9 @@
         </div>
         <div>
           <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Trips</p>
-          <p class="text-lg font-extrabold text-slate-900 mt-0.5">{{ recent_bookings|length }} Completed</p>
+          <p class="text-lg font-extrabold text-slate-900 mt-0.5">
+            {{ stats.completed if stats is defined else 0 }} Completed
+          </p>
         </div>
       </div>
 
@@ -152,8 +153,13 @@
           {% if active_booking %}
             <div class="p-5 rounded-2xl bg-slate-900 text-white text-center space-y-3">
               <p class="text-xs uppercase tracking-widest text-slate-400">Assigned Slot</p>
-              <p class="text-4xl font-extrabold text-purple-400">{{ active_booking.slot.label }}</p>
-              <p class="text-xs text-slate-300">{{ active_booking.facility_name }}</p>
+              <p class="text-4xl font-extrabold text-purple-400">
+                {{ active_booking.slot.label if active_booking.slot else '—' }}
+              </p>
+              <p class="text-xs text-slate-300">
+                {{ active_booking.facility.name if active_booking.facility else 'SpotIQ Facility' }}
+              </p>
+              <p class="text-[11px] font-mono text-slate-400">{{ active_booking.booking_code }}</p>
             </div>
           {% else %}
             <div class="py-10 px-4 text-center border-2 border-dashed border-slate-200 rounded-2xl">
@@ -203,10 +209,16 @@
               <tbody class="divide-y divide-slate-100 text-sm">
                 {% for b in recent_bookings %}
                   <tr>
-                    <td class="py-3.5 font-semibold text-slate-900">{{ b.facility_name }}</td>
-                    <td class="py-3.5 font-mono text-xs">{{ b.slot_label }}</td>
-                    <td class="py-3.5 text-slate-500 text-xs">{{ b.date }}</td>
-                    <td class="py-3.5 font-semibold">₹{{ "%.2f"|format(b.amount) }}</td>
+                    <td class="py-3.5 font-semibold text-slate-900">
+                      {{ b.facility.name if b.facility else '—' }}
+                    </td>
+                    <td class="py-3.5 font-mono text-xs">
+                      {{ b.slot.label if b.slot else '—' }}
+                    </td>
+                    <td class="py-3.5 text-slate-500 text-xs">
+                      {{ b.start_time.strftime('%d %b %Y') if b.start_time else (b.created_at.strftime('%d %b %Y') if b.created_at else '—') }}
+                    </td>
+                    <td class="py-3.5 font-semibold">₹{{ "%.2f"|format(b.estimated_amount or 0) }}</td>
                     <td class="py-3.5 text-right">
                       <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">
                         {{ b.status }}
