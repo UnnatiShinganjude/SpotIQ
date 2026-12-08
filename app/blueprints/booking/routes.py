@@ -1,22 +1,21 @@
+# File: app/blueprints/booking/routes.py
 """Booking engine: on-time / advance booking, desk booking for customers,
-history, smart gate check-in/check-out, and automatic policy enforcement.
-
-Merged drop-in replacement for app/blueprints/booking/routes.py
+history, smart gate check-in/check-out, QR pass scanner, and automatic policy enforcement.
 """
 import math
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
-# Fixed: Import db from `app`, not `app.models`
 from app import db
 from app.models.booking import Booking, BookingStatus
 from app.models.facility import Facility, FacilityStatus, Gate
 from app.models.session import ParkingSession
-from app.models.slot import Slot, SlotStatus
+from app.models.slot import Slot
 from app.models.user import Role, User
 from app.models.vehicle import Vehicle, normalize_reg_no
 from app.models.violation import Violation
@@ -34,7 +33,6 @@ from app.jobs import (
     process_no_show_bookings,
 )
 
-# Gracefully import NoAvailableSlotError in case allocation service is optional
 try:
     from app.services.allocation import NoAvailableSlotError
 except ImportError:
@@ -64,7 +62,6 @@ def _sync_parking_policies():
         process_no_show_bookings()
         monitor_overstays()
     except Exception:
-        # Avoid interrupting page loads if migrations or background tables aren't ready
         db.session.rollback()
 
 
@@ -95,6 +92,20 @@ def _next_quarter_hour(dt: datetime, plus_hours: int = 1) -> datetime:
     return dt.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutes)
 
 
+def _qr_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="spotiq-gate-qr")
+
+
+def get_or_create_qr_token(booking: Booking) -> str:
+    if hasattr(booking, "qr_token") and booking.qr_token:
+        return booking.qr_token
+    token = _qr_serializer().dumps({"booking_id": booking.id, "code": booking.booking_code})
+    if hasattr(booking, "qr_token"):
+        booking.qr_token = token
+        db.session.commit()
+    return token
+
+
 # ==============================================================================
 # SEARCH & BOOK (Gate-Aware & Operator Desk Booking)
 # ==============================================================================
@@ -117,7 +128,6 @@ def search_and_book():
         User.query.filter_by(role=Role.CUSTOMER, is_active=True).order_by(User.name.asc()).all() if ops else []
     )
 
-    # Determine target user (customer vs operator booking on behalf of customer)
     if ops:
         wanted = request.values.get("customer_id", type=int)
         valid_ids = {c.id for c in customers}
@@ -198,6 +208,8 @@ def search_and_book():
         if error:
             flash(error, "danger")
         else:
+            if booking.status == BookingStatus.CONFIRMED:
+                get_or_create_qr_token(booking)
             flash(f"Booking {booking.booking_code} created for slot {booking.slot.label} ({booking.status}).", "success")
             return redirect(url_for("booking.booking_detail", booking_id=booking.id))
 
@@ -321,13 +333,17 @@ def bookings_list_or_create():
 @booking_bp.route("/bookings/<int:booking_id>")
 @login_required
 def booking_detail(booking_id: int):
-    """Displays full booking details along with live ParkingSession and Violations."""
+    """Displays full booking details along with live ParkingSession, Violations & QR token."""
     booking = db.session.get(Booking, booking_id)
     if not booking or not _can_access(booking):
         abort(404)
 
     expire_stale_holds(facility_id=booking.facility_id)
     db.session.refresh(booking)
+
+    qr_token = None
+    if str(booking.status).upper() in ("CONFIRMED", "ACTIVE"):
+        qr_token = get_or_create_qr_token(booking)
 
     session = ParkingSession.query.filter_by(booking_id=booking.id).first()
     violations = Violation.query.filter_by(booking_id=booking.id).order_by(Violation.created_at.desc()).all()
@@ -336,6 +352,7 @@ def booking_detail(booking_id: int):
     return render_template(
         "booking_detail.html",
         booking=booking,
+        qr_token=qr_token,
         session=session,
         violations=violations,
         slot=slot,
@@ -357,8 +374,9 @@ def confirm_booking(booking_id: int):
     if booking.status == BookingStatus.PENDING_PAYMENT:
         booking.status = BookingStatus.CONFIRMED
         booking.hold_expires_at = None
+        get_or_create_qr_token(booking)
         db.session.commit()
-        flash(f"Booking {booking.booking_code} is confirmed.", "success")
+        flash(f"Booking {booking.booking_code} is confirmed. Your QR pass is ready.", "success")
     elif booking.status == BookingStatus.EXPIRED:
         flash("This hold expired and the slot was released. Please book again.", "danger")
     return redirect(url_for("booking.booking_detail", booking_id=booking.id))
@@ -387,15 +405,12 @@ def cancel_booking(booking_id: int):
 
 
 # ==============================================================================
-# SMART GATE & POLICY ROUTES (Check-In, Walk-In Conflict, Check-Out, Jobs)
+# SMART GATE & QR SCANNER ROUTES (Check-In, Walk-In Conflict, Check-Out, Jobs)
 # ==============================================================================
 @booking_bp.route("/bookings/<int:booking_id>/check-in", methods=["POST"])
 @login_required
 def booking_check_in(booking_id: int):
-    """
-    Checks in an arriving vehicle. If the reserved slot is occupied by a walk-in,
-    automatically allocates a compatible free slot and notifies the user.
-    """
+    """Checks in an arriving vehicle and reassigns slot if a walk-in conflict occurred."""
     booking = db.session.get(Booking, booking_id)
     if not booking or not _can_access(booking):
         abort(404)
@@ -419,10 +434,7 @@ def booking_check_in(booking_id: int):
 @booking_bp.route("/bookings/<int:booking_id>/check-out", methods=["POST"])
 @login_required
 def booking_check_out(booking_id: int):
-    """
-    Checks out a departing vehicle, computes any overstay charges past the
-    grace period, logs violations if applicable, and releases the slot.
-    """
+    """Checks out a departing vehicle, computes overstay charges, and releases the slot."""
     booking = db.session.get(Booking, booking_id)
     if not booking or not _can_access(booking):
         abort(404)
@@ -443,13 +455,62 @@ def booking_check_out(booking_id: int):
     return redirect(url_for("booking.booking_detail", booking_id=booking_id))
 
 
+@booking_bp.route("/gate-scanner", methods=["GET", "POST"])
+@login_required
+def gate_scanner():
+    """Scan or paste a QR pass token to trigger entry check-in or exit check-out."""
+    action = (request.form.get("gate_action") or "AUTO").upper()
+    raw_token = (request.form.get("qr_token") or "").strip()
+
+    if request.method == "POST":
+        booking = None
+        if raw_token:
+            try:
+                data = _qr_serializer().loads(raw_token, max_age=86400 * 30)
+                booking = db.session.get(Booking, data.get("booking_id"))
+            except (BadSignature, SignatureExpired):
+                if hasattr(Booking, "qr_token"):
+                    booking = Booking.query.filter_by(qr_token=raw_token).first()
+
+        if not booking or not _can_access(booking):
+            flash("Invalid or unauthorized QR pass token.", "danger")
+            return redirect(url_for("booking.gate_scanner"))
+
+        try:
+            current_status = str(booking.status).upper()
+            do_checkout = action == "EXIT" or (action == "AUTO" and current_status == "ACTIVE")
+            if do_checkout:
+                res = check_out_vehicle(booking.id)
+                if res.get("is_overstay"):
+                    flash(
+                        f"Exit scanned for {booking.booking_code} ({res['overstay_minutes']} mins overstay; "
+                        f"penalty: ₹{res['overstay_charge']:.2f}).",
+                        "warning",
+                    )
+                else:
+                    flash(f"Exit scanned for {booking.booking_code}. Slot released.", "success")
+            else:
+                res = check_in_vehicle(booking.id)
+                if res.get("conflict_resolved"):
+                    flash(
+                        f"Entry scanned for {booking.booking_code}. Walk-in conflict reassigned to "
+                        f"Slot #{res['assigned_slot_id']}.",
+                        "warning",
+                    )
+                else:
+                    flash(f"Entry scanned for {booking.booking_code} on Slot #{res['assigned_slot_id']}.", "success")
+            return redirect(url_for("booking.booking_detail", booking_id=booking.id))
+        except (NoAvailableSlotError, ValueError) as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("booking.gate_scanner"))
+
+    return render_template("gate_scanner.html", initial_token=request.args.get("token", ""))
+
+
 @booking_bp.route("/api/run-policy-jobs", methods=["POST"])
 @login_required
 def trigger_policy_jobs():
-    """
-    Endpoint for scheduled background workers / cron jobs to trigger
-    No-Show expiration and Overstay penalty checks.
-    """
+    """Endpoint for scheduled background workers / cron jobs."""
     if not _is_ops():
         abort(403)
     expired = process_no_show_bookings()

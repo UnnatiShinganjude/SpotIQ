@@ -1,4 +1,4 @@
-
+<!-- File: app/templates/booking_detail.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -52,7 +52,7 @@
                 </div>
                 <div class="col-md-4">
                     <small class="text-muted d-block">Base Booking Amount</small>
-                    <strong>₹{{ "%.2f"|format(booking.total_amount or 0) }}</strong>
+                    <strong>₹{{ "%.2f"|format(booking.estimated_amount or booking.total_amount or 0) }}</strong>
                 </div>
                 {% if session %}
                 <div class="col-md-4">
@@ -65,6 +65,33 @@
                 </div>
                 {% endif %}
             </div>
+
+            {% set status = (booking.status or '').upper() %}
+            {% if status == 'PENDING_PAYMENT' %}
+                <div class="mt-4 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="text-muted small">Complete payment to confirm your slot and unlock your QR pass.</span>
+                    <div class="d-flex gap-2">
+                        <form method="POST" action="{{ url_for('payment.start_booking_payment', booking_id=booking.id) }}">
+                            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                            <button type="submit" class="btn btn-success">Pay Now</button>
+                        </form>
+                        <form method="POST" action="{{ url_for('booking.confirm_booking', booking_id=booking.id) }}">
+                            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                            <button type="submit" class="btn btn-outline-primary">Confirm Hold</button>
+                        </form>
+                    </div>
+                </div>
+            {% elif status in ['CONFIRMED', 'ACTIVE'] %}
+                <div class="alert alert-info mt-4 mb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>Digital Gate QR Pass</strong><br>
+                        <code class="small">{{ qr_token or booking.qr_token or ('BOOKING-' ~ booking.id) }}</code>
+                    </div>
+                    <a href="{{ url_for('booking.gate_scanner', token=qr_token or booking.qr_token or '') }}" class="btn btn-sm btn-dark">
+                        Open Gate QR Scanner
+                    </a>
+                </div>
+            {% endif %}
         </div>
     </div>
 
@@ -86,11 +113,13 @@
                 </p>
                 <div class="d-flex gap-2">
                     <form method="POST" action="{{ url_for('booking.booking_check_in', booking_id=booking.id) }}">
+                        {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                         <button type="submit" class="btn btn-success">
                             Check In Vehicle (Verify Slot &amp; Start Session)
                         </button>
                     </form>
                     <form method="POST" action="{{ url_for('booking.cancel_booking', booking_id=booking.id) }}">
+                        {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                         <button type="submit" class="btn btn-outline-danger">
                             Cancel Reservation
                         </button>
@@ -112,6 +141,7 @@
                 {% endif %}
 
                 <form method="POST" action="{{ url_for('booking.booking_check_out', booking_id=booking.id) }}">
+                    {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                     <button type="submit" class="btn btn-primary">
                         Check Out Vehicle &amp; Release Slot
                     </button>
