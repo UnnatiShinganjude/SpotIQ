@@ -1,19 +1,25 @@
-"""Booking engine: on-time / advance booking, desk booking for customers, history.
+"""Booking engine: on-time / advance booking, desk booking for customers,
+history, smart gate check-in/check-out, and automatic policy enforcement.
 
-Drop-in replacement for app/blueprints/booking/routes.py
+Merged drop-in replacement for app/blueprints/booking/routes.py
 """
 import math
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 
+# Fixed: Import db from `app`, not `app.models`
 from app import db
 from app.models.booking import Booking, BookingStatus
 from app.models.facility import Facility, FacilityStatus, Gate
+from app.models.session import ParkingSession
+from app.models.slot import Slot, SlotStatus
 from app.models.user import Role, User
 from app.models.vehicle import Vehicle, normalize_reg_no
+from app.models.violation import Violation
 from app.services.access import can_manage_facility, managed_facility_ids
 from app.services.booking_service import (
     create_booking_hold,
@@ -21,6 +27,19 @@ from app.services.booking_service import (
     get_available_slots,
     utc_now,
 )
+from app.jobs import (
+    check_in_vehicle,
+    check_out_vehicle,
+    monitor_overstays,
+    process_no_show_bookings,
+)
+
+# Gracefully import NoAvailableSlotError in case allocation service is optional
+try:
+    from app.services.allocation import NoAvailableSlotError
+except ImportError:
+    class NoAvailableSlotError(Exception):
+        pass
 
 booking_bp = Blueprint("booking", __name__)
 
@@ -30,8 +49,30 @@ PER_PAGE = 20
 MAX_ADVANCE_DAYS = 30
 
 
+# ==============================================================================
+# AUTOMATIC POLICY SYNC HOOK (No-Show Expiration & Overstay Monitoring)
+# ==============================================================================
+@booking_bp.before_app_request
+def _sync_parking_policies():
+    """
+    Runs lightweight policy checks before requests so expired No-Show slots
+    are automatically released and active Overstays are tracked in real time.
+    """
+    if request.endpoint and request.endpoint.startswith("static"):
+        return
+    try:
+        process_no_show_bookings()
+        monitor_overstays()
+    except Exception:
+        # Avoid interrupting page loads if migrations or background tables aren't ready
+        db.session.rollback()
+
+
+# ==============================================================================
+# HELPER FUNCTIONS
+# ==============================================================================
 def _is_ops() -> bool:
-    return bool(current_user.is_any_admin or current_user.is_staff_member)
+    return bool(getattr(current_user, "is_any_admin", False) or getattr(current_user, "is_staff_member", False))
 
 
 def _can_access(booking: Booking) -> bool:
@@ -54,15 +95,15 @@ def _next_quarter_hour(dt: datetime, plus_hours: int = 1) -> datetime:
     return dt.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutes)
 
 
-# --------------------------------------------------------------------------- #
-# Search & book
-# --------------------------------------------------------------------------- #
+# ==============================================================================
+# SEARCH & BOOK (Gate-Aware & Operator Desk Booking)
+# ==============================================================================
 @booking_bp.route("/book", methods=["GET", "POST"])
 @login_required
 def search_and_book():
     """Gate-aware booking. Customers book for themselves; operators can book on a customer's behalf."""
     ops = _is_ops()
-    if not (ops or current_user.is_customer):
+    if not (ops or getattr(current_user, "is_customer", True)):
         abort(403)
 
     facility_q = Facility.query.filter_by(status=FacilityStatus.APPROVED)
@@ -76,7 +117,7 @@ def search_and_book():
         User.query.filter_by(role=Role.CUSTOMER, is_active=True).order_by(User.name.asc()).all() if ops else []
     )
 
-    # Who is the booking for?
+    # Determine target user (customer vs operator booking on behalf of customer)
     if ops:
         wanted = request.values.get("customer_id", type=int)
         valid_ids = {c.id for c in customers}
@@ -86,7 +127,6 @@ def search_and_book():
 
     vehicles = Vehicle.query.filter_by(owner_id=target_user_id).order_by(Vehicle.created_at.desc()).all()
 
-    # Facility / gate / vehicle must come from the allowed lists (never trust raw ids).
     selected_facility = next(
         (f for f in facilities if f.id == request.values.get("facility_id", type=int)),
         facilities[0] if facilities else None,
@@ -145,7 +185,6 @@ def search_and_book():
         if time_error:
             return redirect(back)
 
-        # On-time bookings and desk bookings confirm immediately; customer advance bookings hold for payment.
         booking, error = create_booking_hold(
             user_id=target_user_id,
             facility_id=selected_facility.id,
@@ -190,10 +229,11 @@ def search_and_book():
     )
 
 
-# --------------------------------------------------------------------------- #
-# History
-# --------------------------------------------------------------------------- #
+# ==============================================================================
+# BOOKING HISTORY & FILTERING
+# ==============================================================================
 @booking_bp.route("/bookings")
+@booking_bp.route("/bookings", endpoint="list_bookings")
 @login_required
 def bookings_list_or_create():
     """Booking history. Customers: their own. Operators: only their facilities."""
@@ -226,14 +266,16 @@ def bookings_list_or_create():
     if status:
         query = query.filter(Booking.status == status)
     if q:
+        escaped_q = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         plate = normalize_reg_no(q)
         query = query.join(Vehicle, Booking.vehicle_id == Vehicle.id)
-        cond = Booking.booking_code.ilike(f"%{q}%")
+        cond = Booking.booking_code.ilike(f"%{escaped_q}%", escape="\\")
         if plate:
-            cond = cond | Vehicle.reg_no.ilike(f"%{plate}%")
+            escaped_plate = plate.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            cond = cond | Vehicle.reg_no.ilike(f"%{escaped_plate}%", escape="\\")
         if ops:
             query = query.join(User, Booking.user_id == User.id)
-            cond = cond | User.name.ilike(f"%{q}%")
+            cond = cond | User.name.ilike(f"%{escaped_q}%", escape="\\")
         query = query.filter(cond)
 
     total = query.count()
@@ -245,7 +287,16 @@ def bookings_list_or_create():
     pages = max(1, math.ceil(total / PER_PAGE))
     page = min(page, pages)
     bookings = (
-        query.order_by(Booking.created_at.desc()).offset((page - 1) * PER_PAGE).limit(PER_PAGE).all()
+        query.options(
+            joinedload(Booking.facility),
+            joinedload(Booking.slot),
+            joinedload(Booking.vehicle),
+            joinedload(Booking.user),
+        )
+        .order_by(Booking.created_at.desc())
+        .offset((page - 1) * PER_PAGE)
+        .limit(PER_PAGE)
+        .all()
     )
 
     return render_template(
@@ -264,17 +315,32 @@ def bookings_list_or_create():
     )
 
 
-# --------------------------------------------------------------------------- #
-# Single booking
-# --------------------------------------------------------------------------- #
+# ==============================================================================
+# SINGLE BOOKING DETAILS, CONFIRMATION & CANCELLATION
+# ==============================================================================
 @booking_bp.route("/bookings/<int:booking_id>")
 @login_required
 def booking_detail(booking_id: int):
+    """Displays full booking details along with live ParkingSession and Violations."""
     booking = db.session.get(Booking, booking_id)
     if not booking or not _can_access(booking):
-        abort(404)  # 404 (not 403) so booking IDs can't be probed
+        abort(404)
+
     expire_stale_holds(facility_id=booking.facility_id)
-    return render_template("booking_detail.html", booking=booking, is_admin=_is_ops())
+    db.session.refresh(booking)
+
+    session = ParkingSession.query.filter_by(booking_id=booking.id).first()
+    violations = Violation.query.filter_by(booking_id=booking.id).order_by(Violation.created_at.desc()).all()
+    slot = db.session.get(Slot, booking.slot_id)
+
+    return render_template(
+        "booking_detail.html",
+        booking=booking,
+        session=session,
+        violations=violations,
+        slot=slot,
+        is_admin=_is_ops(),
+    )
 
 
 @booking_bp.route("/bookings/<int:booking_id>/confirm", methods=["POST"])
@@ -301,14 +367,94 @@ def confirm_booking(booking_id: int):
 @booking_bp.route("/bookings/<int:booking_id>/cancel", methods=["POST"])
 @login_required
 def cancel_booking(booking_id: int):
+    """Cancels an upcoming booking and frees the reserved slot."""
     booking = db.session.get(Booking, booking_id)
     if not booking or not _can_access(booking):
         abort(404)
 
     if booking.status in (BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED):
         booking.status = BookingStatus.CANCELLED
+        slot = db.session.get(Slot, booking.slot_id)
+        if slot:
+            slot.status = "AVAILABLE"
+            if hasattr(slot, "is_occupied"):
+                slot.is_occupied = False
         db.session.commit()
         flash(f"Booking {booking.booking_code} cancelled and the slot released.", "info")
     else:
         flash("This booking can no longer be cancelled.", "danger")
     return redirect(url_for("booking.booking_detail", booking_id=booking.id))
+
+
+# ==============================================================================
+# SMART GATE & POLICY ROUTES (Check-In, Walk-In Conflict, Check-Out, Jobs)
+# ==============================================================================
+@booking_bp.route("/bookings/<int:booking_id>/check-in", methods=["POST"])
+@login_required
+def booking_check_in(booking_id: int):
+    """
+    Checks in an arriving vehicle. If the reserved slot is occupied by a walk-in,
+    automatically allocates a compatible free slot and notifies the user.
+    """
+    booking = db.session.get(Booking, booking_id)
+    if not booking or not _can_access(booking):
+        abort(404)
+
+    try:
+        result = check_in_vehicle(booking_id)
+        if result.get("conflict_resolved"):
+            flash(
+                f"Walk-in conflict detected on Slot #{result['previous_slot_id']}. "
+                f"Automatically reassigned to Slot #{result['assigned_slot_id']}!",
+                "warning",
+            )
+        else:
+            flash(f"Vehicle checked in to Slot #{result['assigned_slot_id']}.", "success")
+    except (NoAvailableSlotError, ValueError) as exc:
+        flash(str(exc), "danger")
+
+    return redirect(url_for("booking.booking_detail", booking_id=booking_id))
+
+
+@booking_bp.route("/bookings/<int:booking_id>/check-out", methods=["POST"])
+@login_required
+def booking_check_out(booking_id: int):
+    """
+    Checks out a departing vehicle, computes any overstay charges past the
+    grace period, logs violations if applicable, and releases the slot.
+    """
+    booking = db.session.get(Booking, booking_id)
+    if not booking or not _can_access(booking):
+        abort(404)
+
+    try:
+        result = check_out_vehicle(booking_id)
+        if result.get("is_overstay"):
+            flash(
+                f"Vehicle checked out with {result['overstay_minutes']} mins overstay. "
+                f"Overstay penalty fee: ₹{result['overstay_charge']:.2f}.",
+                "warning",
+            )
+        else:
+            flash("Vehicle checked out on time. Slot is now available.", "success")
+    except ValueError as exc:
+        flash(str(exc), "danger")
+
+    return redirect(url_for("booking.booking_detail", booking_id=booking_id))
+
+
+@booking_bp.route("/api/run-policy-jobs", methods=["POST"])
+@login_required
+def trigger_policy_jobs():
+    """
+    Endpoint for scheduled background workers / cron jobs to trigger
+    No-Show expiration and Overstay penalty checks.
+    """
+    if not _is_ops():
+        abort(403)
+    expired = process_no_show_bookings()
+    overstays = monitor_overstays()
+    return jsonify({
+        "expired_no_shows": expired,
+        "active_overstays": overstays,
+    })

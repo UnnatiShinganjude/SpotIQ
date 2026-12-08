@@ -154,7 +154,9 @@
           <div class="flex flex-col items-center justify-end h-full gap-1.5" title="{{ d.date }}: ₹{{ '%.2f'|format(d.amount) }} from {{ d.bookings }} booking(s)">
             <span class="text-[10px] font-bold text-slate-500">{% if d.amount %}₹{{ '%.0f'|format(d.amount) }}{% endif %}</span>
             {% if d.amount %}
-              <div class="w-full rounded-t-lg {{ 'bg-purple-600' if d.is_today else 'bg-purple-300' }}" style="height: {{ d.pct }}%; min-height: 4px"></div>
+              <svg class="w-full flex-1" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <rect x="0" y="{{ 100 - d.pct }}" width="100" height="{{ d.pct }}" rx="4" class="{{ 'fill-purple-600' if d.is_today else 'fill-purple-300' }}" />
+              </svg>
             {% else %}
               <div class="w-full rounded-t-lg {{ 'bg-purple-600' if d.is_today else 'bg-purple-300' }}" style="height: 0"></div>
             {% endif %}

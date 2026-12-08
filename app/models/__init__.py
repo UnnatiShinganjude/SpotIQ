@@ -4,6 +4,8 @@ from app.models.slot import Floor, Zone, Slot, SlotGateDistance, VehicleType, Sl
 from app.models.vehicle import Vehicle, normalize_reg_no, is_valid_reg_no
 from app.models.booking import Booking, BookingStatus
 from app.models.payment import Payment, PaymentStatus, LedgerEntry, LedgerEntryType
+from app.models.session import ParkingSession
+from app.models.violation import Violation
 
 __all__ = [
     "User",
@@ -27,4 +29,6 @@ __all__ = [
     "PaymentStatus",
     "LedgerEntry",
     "LedgerEntryType",
+    "ParkingSession",
+    "Violation",
 ]

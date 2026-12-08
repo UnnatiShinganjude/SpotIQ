@@ -81,12 +81,15 @@
         </div>
 
         <!-- Full Name -->
+        <!-- Full Name -->
         <div>
           <label for="name" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Full Name</label>
           <input type="text" id="name" name="name" value="{{ form.name or '' }}"
                  class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10 outline-none transition"
                  placeholder="e.g. Aarav Sharma" minlength="2" maxlength="120" required>
-          <p id="nameError" class="hidden text-xs font-medium text-rose-600 mt-1">Enter your full name (2–120 characters).</p>
+          <p id="nameError" class="{{ '' if errors.name else 'hidden' }} text-xs font-medium text-rose-600 mt-1">
+            {{ errors.name or 'Enter your full name (2–120 characters).' }}
+          </p>
         </div>
 
         <!-- Email & Phone Grid -->
@@ -96,7 +99,9 @@
             <input type="email" id="email" name="email" value="{{ form.email or '' }}"
                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10 outline-none transition"
                    placeholder="aarav@example.com" required>
-            <p id="emailError" class="hidden text-xs font-medium text-rose-600 mt-1">Valid email required.</p>
+            <p id="emailError" class="{{ '' if errors.email else 'hidden' }} text-xs font-medium text-rose-600 mt-1">
+              {{ errors.email or 'Valid email required.' }}
+            </p>
           </div>
 
           <div>
@@ -104,7 +109,9 @@
             <input type="tel" id="phone" name="phone" value="{{ form.phone or '' }}"
                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10 outline-none transition"
                    placeholder="9876543210" required>
-            <p id="phoneError" class="hidden text-xs font-medium text-rose-600 mt-1">10–15 digits required.</p>
+            <p id="phoneError" class="{{ '' if errors.phone else 'hidden' }} text-xs font-medium text-rose-600 mt-1">
+              {{ errors.phone or 'Valid 10-digit mobile number required.' }}
+            </p>
           </div>
         </div>
 
@@ -114,7 +121,7 @@
             <label for="password" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">Password</label>
             <input type="password" id="password" name="password"
                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10 outline-none transition"
-                   placeholder="Min 8 chars + number" minlength="8" required>
+                   placeholder="Min 8 chars, A-Z, a-z, 0-9" minlength="8" required>
           </div>
 
           <div>
@@ -132,10 +139,26 @@
             <div id="bar2" class="flex-1 rounded-full bg-slate-200 transition-colors"></div>
             <div id="bar3" class="flex-1 rounded-full bg-slate-200 transition-colors"></div>
           </div>
-          <p id="passwordHint" class="text-[11px] text-slate-500">
-            Use at least 8 characters with a mix of letters and numbers.
+          <p id="passwordHint" class="text-[11px] {{ 'text-rose-600 font-semibold' if errors.password else 'text-slate-500' }}">
+            {{ errors.password or 'Use at least 8 characters with uppercase, lowercase, and a number.' }}
           </p>
-          <p id="matchError" class="hidden text-xs font-medium text-rose-600">Passwords do not match.</p>
+          <p id="matchError" class="{{ '' if errors.confirm_password else 'hidden' }} text-xs font-medium text-rose-600">
+            {{ errors.confirm_password or 'Passwords do not match.' }}
+          </p>
+        </div>
+
+        <!-- Terms & Privacy Acceptance (Required by auth.register) -->
+        <div>
+          <label class="flex items-start gap-2.5 cursor-pointer select-none">
+            <input type="checkbox" id="terms" name="terms" value="1"
+                   class="mt-0.5 h-4 w-4 rounded border-slate-300 text-purple-600 focus:ring-purple-600" required>
+            <span class="text-xs text-slate-600 leading-relaxed">
+              I agree to the SpotIQ <span class="font-semibold text-slate-800">Terms of Service</span> and <span class="font-semibold text-slate-800">Privacy Policy</span>.
+            </span>
+          </label>
+          <p id="termsError" class="{{ '' if errors.terms else 'hidden' }} text-xs font-medium text-rose-600 mt-1">
+            {{ errors.terms or 'You must accept the Terms of Service and Privacy Policy.' }}
+          </p>
         </div>
 
         <button type="submit"
@@ -166,7 +189,7 @@
         const val = pwd.value;
         let score = 0;
         if (val.length >= 8) score++;
-        if (/[A-Za-z]/.test(val) && /\d/.test(val)) score++;
+        if (/[a-z]/.test(val) && /[A-Z]/.test(val) && /\d/.test(val)) score++;
         if (/[^A-Za-z0-9]/.test(val) || val.length >= 12) score++;
 
         const colors = ['bg-rose-500', 'bg-amber-500', 'bg-emerald-500'];
@@ -181,6 +204,7 @@
         const nameVal = document.getElementById('name').value.trim();
         const emailVal = document.getElementById('email').value.trim();
         const phoneVal = document.getElementById('phone').value.replace(/[\s\-()]/g, '');
+        const termsChecked = document.getElementById('terms').checked;
 
         const toggleErr = (id, show) => {
           document.getElementById(id).classList.toggle('hidden', !show);
@@ -190,8 +214,9 @@
         toggleErr('nameError', nameVal.length < 2);
         toggleErr('emailError', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal));
         toggleErr('phoneError', !/^\+?[0-9]{10,15}$/.test(phoneVal));
+        toggleErr('termsError', !termsChecked);
 
-        const strongPwd = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(pwd.value);
+        const strongPwd = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)\S{8,}$/.test(pwd.value);
         if (!strongPwd) {
           document.getElementById('passwordHint').classList.add('text-rose-600', 'font-semibold');
           valid = false;
