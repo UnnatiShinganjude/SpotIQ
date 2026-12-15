@@ -12,9 +12,28 @@
   </nav>
 
   <div class="container py-4" style="max-width: 540px;">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
     <div class="card shadow-sm">
       <div class="card-body">
-        <h4 class="mb-3">Complete Payment</h4>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 class="mb-0">Complete Payment</h4>
+          {% if not local_mode and razorpay_key_id %}
+            <span class="badge bg-primary">Razorpay Test Gateway</span>
+          {% else %}
+            <span class="badge bg-secondary">Local Sandbox Mode</span>
+          {% endif %}
+        </div>
+
         <p class="mb-1">
           <strong>Booking:</strong> {{ booking.booking_code }}
           {% if booking.facility %}({{ booking.facility.name }}){% endif %}
@@ -24,31 +43,41 @@
           <strong>Vehicle:</strong> {{ booking.vehicle.reg_no if booking.vehicle else 'N/A' }}
         </p>
         <p class="mb-1"><strong>Order ID:</strong> <code>{{ payment.razorpay_order_id or 'Pending' }}</code></p>
-        <p class="mb-3"><strong>Amount Due:</strong> Rs {{ payment.amount if payment.amount is not none else 0 }} {{ payment.currency or 'INR' }}</p>
+        <p class="mb-3">
+          <strong>Amount Due:</strong>
+          <span class="fs-5 text-success fw-bold">
+            Rs {{ "%.2f"|format(payment.amount if payment.amount is not none else 0) }} {{ payment.currency or 'INR' }}
+          </span>
+        </p>
 
-        {% if local_mode %}
-          <div class="alert alert-secondary small">
-            Local dev mode: Razorpay keys are not configured, so you can simulate payment confirmation below.
+        <div id="rzp-status-alert" class="alert d-none small" role="alert"></div>
+
+        {% if local_mode or not razorpay_key_id or (payment.razorpay_order_id and payment.razorpay_order_id.startswith('order_test_')) %}
+          <div class="alert alert-warning small">
+            <strong>Sandbox Mode Active:</strong> Add your <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in <code>.env</code> and restart Flask to launch the real Razorpay UPI/Card checkout popup.
           </div>
           <form method="POST" action="{{ url_for('payment.verify_payment') }}" onsubmit="this.querySelector('button[type=submit]').disabled = true;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="payment_id" value="{{ payment.id }}">
             <input type="hidden" name="razorpay_order_id" value="{{ payment.razorpay_order_id or '' }}">
             <input type="hidden" name="simulate_local" value="1">
-            <button type="submit" class="btn btn-success w-100">Confirm Payment (Local Dev)</button>
+            <button type="submit" class="btn btn-success w-100">Confirm Payment (Sandbox Mode)</button>
           </form>
         {% else %}
           <button
             id="rzp-pay-btn"
             type="button"
-            class="btn btn-success w-100"
-            data-key="{{ razorpay_key_id or '' }}"
+            class="btn btn-success btn-lg w-100"
+            data-key="{{ razorpay_key_id }}"
             data-amount="{{ (((payment.amount or 0) * 100) | round(0, 'floor') | int) }}"
             data-currency="{{ payment.currency or 'INR' }}"
-            data-description="Booking {{ booking.booking_code or '' }}"
+            data-description="Parking Slot {{ booking.slot.label if booking.slot else '' }} ({{ booking.booking_code }})"
             data-order-id="{{ payment.razorpay_order_id or '' }}"
+            data-prefill-name="{{ current_user.name if current_user.is_authenticated else '' }}"
+            data-prefill-email="{{ current_user.email if current_user.is_authenticated else '' }}"
+            data-prefill-contact="{{ current_user.phone if (current_user.is_authenticated and current_user.phone) else '' }}"
           >
-            Pay with Razorpay
+            Pay Rs {{ "%.2f"|format(payment.amount or 0) }} with Razorpay (UPI / Card)
           </button>
 
           <form id="rzp-verify-form" method="POST" action="{{ url_for('payment.verify_payment') }}" class="d-none">
@@ -64,7 +93,14 @@
             (function () {
               const payBtn = document.getElementById("rzp-pay-btn");
               const verifyForm = document.getElementById("rzp-verify-form");
+              const statusAlert = document.getElementById("rzp-status-alert");
               if (!payBtn || !verifyForm) return;
+
+              function showAlert(msg, type) {
+                if (!statusAlert) return;
+                statusAlert.textContent = msg;
+                statusAlert.className = "alert alert-" + type + " small";
+              }
 
               payBtn.addEventListener("click", function (e) {
                 e.preventDefault();
@@ -74,8 +110,8 @@
                 const description = payBtn.dataset.description || "SpotIQ Booking";
                 const orderId = payBtn.dataset.orderId || "";
 
-                if (!rzpKey) {
-                  alert("Razorpay key is not configured.");
+                if (!rzpKey || !orderId) {
+                  showAlert("Razorpay key or Order ID is missing. Please refresh or check .env settings.", "danger");
                   return;
                 }
 
@@ -83,17 +119,38 @@
                   key: rzpKey,
                   amount: amountPaise,
                   currency: currency,
-                  name: "SpotIQ Parking",
+                  name: "SpotIQ Smart Parking",
                   description: description,
                   order_id: orderId,
+                  prefill: {
+                    name: payBtn.dataset.prefillName || "",
+                    email: payBtn.dataset.prefillEmail || "",
+                    contact: payBtn.dataset.prefillContact || ""
+                  },
+                  theme: {
+                    color: "#198754"
+                  },
                   handler: function (response) {
                     payBtn.disabled = true;
+                    payBtn.textContent = "Verifying Payment Signature...";
+                    showAlert("Payment authorized! Confirming booking on server...", "info");
                     document.getElementById("rzp_order_id").value = response.razorpay_order_id || "";
                     document.getElementById("rzp_payment_id").value = response.razorpay_payment_id || "";
                     document.getElementById("rzp_signature").value = response.razorpay_signature || "";
                     verifyForm.submit();
+                  },
+                  modal: {
+                    ondismiss: function () {
+                      showAlert("Checkout popup closed. Your slot hold is still active—click Pay whenever ready.", "warning");
+                    }
                   }
                 });
+
+                rzp.on("payment.failed", function (response) {
+                  const reason = (response.error && response.error.description) ? response.error.description : "Transaction declined.";
+                  showAlert("Payment Failed: " + reason, "danger");
+                });
+
                 rzp.open();
               });
             })();

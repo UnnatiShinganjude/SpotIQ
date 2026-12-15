@@ -34,6 +34,13 @@ def _sync_sqlite_schema() -> None:
             "last_login_at": "DATETIME",
             "updated_at": "DATETIME",
         },
+        "violations": {
+            "facility_id": "INTEGER",
+            "offender_reg_no": "VARCHAR(32)",
+            "status": "VARCHAR(20) NOT NULL DEFAULT 'OPEN'",
+            "reported_by": "INTEGER",
+            "resolved_at": "DATETIME",
+        },
     }
 
     with db.engine.begin() as conn:
@@ -58,11 +65,19 @@ def create_app(config_class=Config):
     from app.blueprints.auth.routes import auth_bp
     from app.blueprints.facility.routes import facility_bp
     from app.blueprints.booking.routes import booking_bp
+    from app.blueprints.payment.routes import payment_bp
+    from app.blueprints.payment import payment_bp
+    
+
+    from app.blueprints.violation import violation_bp
+    app.register_blueprint(violation_bp)
+
+    
 
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(facility_bp)
     app.register_blueprint(booking_bp)
-
+    app.register_blueprint(payment_bp)
     @app.route("/")
     def index():
         if current_user.is_authenticated:

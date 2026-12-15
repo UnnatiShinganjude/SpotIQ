@@ -2,14 +2,20 @@
 """Booking engine: on-time / advance booking, desk booking for customers,
 history, smart gate check-in/check-out, QR pass scanner, and automatic policy enforcement.
 """
+import io
 import math
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
+
+try:
+    import qrcode
+except ImportError:
+    qrcode = None
 
 from app import db
 from app.models.booking import Booking, BookingStatus
@@ -203,7 +209,7 @@ def search_and_book():
             start_time=start_dt,
             end_time=end_dt,
             gate_id=selected_gate_id,
-            auto_confirm=(booking_mode == "ON_TIME") or ops,
+            auto_confirm= ops,
         )
         if error:
             flash(error, "danger")
@@ -359,6 +365,35 @@ def booking_detail(booking_id: int):
         is_admin=_is_ops(),
     )
 
+@booking_bp.route("/bookings/<int:booking_id>/qr.png")
+@login_required
+def booking_qr_png(booking_id: int):
+    """Generates and streams a scannable PNG QR image for a confirmed or active booking."""
+    booking = db.session.get(Booking, booking_id)
+    if not booking or not _can_access(booking):
+        abort(404)
+
+    if str(booking.status).upper() not in ("CONFIRMED", "ACTIVE"):
+        abort(400, description="QR pass is only generated after payment confirmation.")
+
+    if qrcode is None:
+        abort(500, description="qrcode library is missing. Install with: pip install qrcode[pil]")
+
+    token = get_or_create_qr_token(booking)
+    qr = qrcode.QRCode(
+        version=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=8,
+        border=2,
+    )
+    qr.add_data(token)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png", download_name=f"SpotIQ_{booking.booking_code}.png")
 
 @booking_bp.route("/bookings/<int:booking_id>/confirm", methods=["POST"])
 @login_required

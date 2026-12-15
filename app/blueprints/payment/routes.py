@@ -18,17 +18,18 @@ from app.models.facility import Facility
 from app.models.booking import Booking
 from app.models.payment import Payment, PaymentStatus, LedgerEntry
 from app.blueprints.auth import facility_scoped
+
 from app.services.payment_service import (
     initiate_booking_payment,
     verify_checkout_signature,
     verify_webhook_signature,
     mark_payment_paid,
 )
+from app.services.razorpay import RazorpayConfig
 
 payment_bp = Blueprint("payment", __name__)
 
-
-@payment_bp.route("/bookings/<int:booking_id>/pay", methods=["POST"])
+@payment_bp.route("/bookings/<int:booking_id>/pay", methods=["GET", "POST"])
 @login_required
 def start_booking_payment(booking_id: int):
     booking = db.session.get(Booking, booking_id)
@@ -42,14 +43,16 @@ def start_booking_payment(booking_id: int):
         flash(error, "danger")
         return redirect(url_for("booking.booking_detail", booking_id=booking.id))
 
-    key_id = current_app.config.get("RAZORPAY_KEY_ID", "").strip()
-    local_mode = not bool(key_id and current_app.config.get("RAZORPAY_KEY_SECRET", "").strip())
+    # Dynamically check if valid Razorpay keys AND SDK are active
+    rzp_cfg = RazorpayConfig()
+    is_mock_order = bool(payment.razorpay_order_id and payment.razorpay_order_id.startswith("order_test_"))
+    local_mode = (not rzp_cfg.is_live_test_mode) or is_mock_order
 
     return render_template(
         "payment_checkout.html",
         booking=booking,
         payment=payment,
-        razorpay_key_id=key_id,
+        razorpay_key_id=rzp_cfg.key_id if rzp_cfg.is_live_test_mode else "",
         local_mode=local_mode,
     )
 
@@ -74,16 +77,16 @@ def verify_payment():
     if payment.user_id != current_user.id and current_user.role != Role.PLATFORM_ADMIN:
         abort(403)
 
-    has_secret = bool(current_app.config.get("RAZORPAY_KEY_SECRET", "").strip())
-    if has_secret:
-        if not verify_checkout_signature(
-            order_id or payment.razorpay_order_id or "",
-            rzp_payment_id,
-            signature,
-        ):
+    rzp_cfg = RazorpayConfig()
+    effective_order_id = order_id or payment.razorpay_order_id or ""
+    is_mock_order = effective_order_id.startswith("order_test_")
+
+    if rzp_cfg.is_live_test_mode and not is_mock_order:
+        # Real Razorpay Test Mode: require valid HMAC-SHA256 signature
+        if not verify_checkout_signature(effective_order_id, rzp_payment_id, signature):
             payment.status = PaymentStatus.FAILED
             db.session.commit()
-            flash("Payment signature verification failed.", "danger")
+            flash("Payment signature verification failed. Please retry payment.", "danger")
             return redirect(url_for("booking.booking_detail", booking_id=payment.booking_id))
     elif not simulate_local:
         flash("Missing payment verification parameters.", "danger")
@@ -97,6 +100,9 @@ def verify_payment():
     flash(f"Payment {payment.payment_ref} succeeded! Booking {payment.booking.booking_code} is CONFIRMED.", "success")
     return redirect(url_for("booking.booking_detail", booking_id=payment.booking_id))
 
+
+
+# ... existing code ...
 
 @payment_bp.route("/payments/webhook", methods=["POST"])
 @csrf.exempt

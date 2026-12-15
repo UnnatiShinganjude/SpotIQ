@@ -1,0 +1,178 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpotIQ — Violation & Conflict Management</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+  <nav class="navbar navbar-dark bg-dark px-4">
+    <a class="navbar-brand" href="{{ url_for('auth.dashboard') }}">SpotIQ Operations</a>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('booking.gate_scanner') }}" class="btn btn-outline-light btn-sm">Gate Scanner</a>
+      <a href="{{ url_for('booking.list_bookings') }}" class="btn btn-outline-light btn-sm">Bookings</a>
+    </div>
+  </nav>
+
+  <div class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+      <div>
+        <h2 class="mb-0">Violation &amp; Conflict Resolution</h2>
+        <small class="text-muted">Log wrong-slot / unauthorized vehicles, auto-reallocate displaced customers, and track penalties.</small>
+      </div>
+      <div class="card border-0 shadow-sm px-3 py-2 bg-white">
+        <small class="text-muted d-block">Total Recorded Penalties</small>
+        <strong class="fs-5 text-danger">₹{{ "%.2f"|format(total_penalties) }}</strong>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% if facilities %}
+      <form method="GET" action="{{ url_for('violation.list_violations') }}" class="mb-3 d-flex gap-2" style="max-width: 420px;">
+        <select name="facility_id" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">All Facilities (Platform View)</option>
+          {% for f in facilities %}
+            <option value="{{ f.id }}" {% if selected_facility_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+
+    <div class="row g-4">
+      <!-- Left: Report Incident Form -->
+      <div class="col-lg-4">
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-danger text-white fw-bold">
+            Report Parking Violation
+          </div>
+          <div class="card-body">
+            <form method="POST" action="{{ url_for('violation.report_violation') }}">
+              {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Occupied Slot</label>
+                <select name="slot_id" class="form-select" required>
+                  <option value="">Select Slot...</option>
+                  {% for s in slots %}
+                    <option value="{{ s.id }}">{{ s.label }} ({{ s.vehicle_type_allowed }} — {{ s.status }})</option>
+                  {% endfor %}
+                </select>
+                <div class="form-text">If a customer reserved this slot, SpotIQ will automatically move them to an equal/better free slot.</div>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Offending Vehicle Reg No.</label>
+                <input type="text" name="offender_reg_no" class="form-control text-uppercase" placeholder="e.g. MH12AB9999" required>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Incident Type</label>
+                <select name="violation_type" class="form-select">
+                  <option value="WRONG_SLOT">Wrong Slot (Parked in Reserved Space)</option>
+                  <option value="UNAUTHORIZED_PARKING">Unauthorized Parking (No Booking)</option>
+                </select>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Penalty Amount (₹)</label>
+                <input type="number" step="50" min="0" name="penalty_amount" class="form-control" value="500" required>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Staff Notes (Optional)</label>
+                <textarea name="notes" class="form-control" rows="2" placeholder="White sedan blocking slot A-12..."></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-danger w-100 fw-bold">
+                Log Incident &amp; Resolve Conflict
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Incident & Penalty Ledger -->
+      <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+            <span>Recorded Violations &amp; Auto Re-allocations</span>
+            <span class="badge bg-secondary">{{ violations|length }} Total</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>ID</th>
+                  <th>Slot &amp; Offender</th>
+                  <th>Resolution &amp; Notes</th>
+                  <th>Penalty</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for v in violations %}
+                  {% set p = penalty_by_violation.get(v.id) %}
+                  <tr>
+                    <td><strong>#{{ v.id }}</strong></td>
+                    <td>
+                      <span class="badge bg-dark">{{ v.slot.label if v.slot else 'Slot #' ~ v.slot_id }}</span><br>
+                      <code class="fw-bold text-danger">{{ v.offender_reg_no }}</code>
+                    </td>
+                    <td class="small">
+                      <span class="badge bg-warning text-dark mb-1">{{ v.violation_type }}</span><br>
+                      {{ v.description }}
+                    </td>
+                    <td>
+                      <strong>₹{{ "%.2f"|format(p.amount if p else v.fine_amount) }}</strong><br>
+                      <span class="badge {{ 'bg-success' if (p and p.status == 'PAID') else 'bg-outline-danger text-danger border border-danger' }}">
+                        {{ p.status if p else 'UNPAID' }}
+                      </span>
+                    </td>
+                    <td>
+                      <span class="badge {{ 'bg-success' if v.status == 'RESOLVED' else 'bg-danger' }}">
+                        {{ v.status }}
+                      </span>
+                    </td>
+                    <td>
+                      {% if v.status != 'RESOLVED' %}
+                        <form method="POST" action="{{ url_for('violation.resolve_violation', violation_id=v.id) }}">
+                          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                          <input type="hidden" name="mark_paid" value="1">
+                          <button type="submit" class="btn btn-sm btn-outline-success">
+                            Clear &amp; Free Slot
+                          </button>
+                        </form>
+                      {% else %}
+                        <span class="text-muted small">Cleared</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% else %}
+                  <tr>
+                    <td colspan="6" class="text-center text-muted py-4">No parking violations recorded yet.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
