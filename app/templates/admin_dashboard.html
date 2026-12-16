@@ -38,6 +38,21 @@
           <i class="ph ph-buildings text-lg"></i>
           <span>Facilities &amp; Slots</span>
         </a>
+        <a href="{{ url_for('booking.gate_scanner') }}"
+           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white text-sm font-medium transition">
+          <i class="ph ph-qr-code text-lg"></i>
+          <span>Gate QR Scanner</span>
+        </a>
+        <a href="{{ url_for('violation.list_violations') }}"
+           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white text-sm font-medium transition">
+          <i class="ph ph-warning-octagon text-lg"></i>
+          <span>Violations &amp; Penalties</span>
+        </a>
+        <a href="{{ url_for('booking.list_bookings') }}"
+           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white text-sm font-medium transition">
+          <i class="ph ph-ticket text-lg"></i>
+          <span>All Bookings</span>
+        </a>
       </nav>
     </div>
 
@@ -69,7 +84,17 @@
         </span>
       </div>
 
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <a href="{{ url_for('booking.gate_scanner') }}"
+           class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+          <i class="ph-bold ph-qr-code"></i>
+          <span>Gate Scanner</span>
+        </a>
+        <a href="{{ url_for('violation.list_violations') }}"
+           class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+          <i class="ph-bold ph-warning-octagon"></i>
+          <span>Violations</span>
+        </a>
         <a href="{{ url_for('facility.list_facilities') }}"
            class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
           <i class="ph-bold ph-sliders-horizontal"></i>
@@ -160,10 +185,28 @@
       <!-- Quick Administrative Actions Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
-          <h2 class="text-base font-bold text-slate-900 mb-1">Facility &amp; Inventory Control</h2>
-          <p class="text-xs text-slate-500 mb-5">Configure floors, zones, entry/exit gates, and dynamic pricing policies</p>
+          <h2 class="text-base font-bold text-slate-900 mb-1">Facility &amp; Gate Operations</h2>
+          <p class="text-xs text-slate-500 mb-5">Manage floors, slots, QR gate check-ins, and parking violation re-allocations</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <a href="{{ url_for('booking.gate_scanner') }}"
+               class="p-4 rounded-2xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/30 transition group">
+              <div class="h-10 w-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
+                <i class="ph-bold ph-qr-code text-xl"></i>
+              </div>
+              <h3 class="text-sm font-bold text-slate-900 group-hover:text-emerald-700">Gate QR Scanner</h3>
+              <p class="text-xs text-slate-500 mt-1">Scan customer QR passes at Entry/Exit gates, verify number plates, and free slots.</p>
+            </a>
+
+            <a href="{{ url_for('violation.list_violations') }}"
+               class="p-4 rounded-2xl border border-slate-200 hover:border-rose-500 hover:bg-rose-50/30 transition group">
+              <div class="h-10 w-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center mb-3">
+                <i class="ph-bold ph-warning-octagon text-xl"></i>
+              </div>
+              <h3 class="text-sm font-bold text-slate-900 group-hover:text-rose-700">Violations &amp; Re-allocation</h3>
+              <p class="text-xs text-slate-500 mt-1">Log unauthorized vehicles, auto-reassign displaced bookings at ₹0 cost, and issue fines.</p>
+            </a>
+
             <a href="{{ url_for('facility.list_facilities') }}"
                class="p-4 rounded-2xl border border-slate-200 hover:border-purple-500 hover:bg-purple-50/30 transition group">
               <div class="h-10 w-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-3">
@@ -173,13 +216,13 @@
               <p class="text-xs text-slate-500 mt-1">Add floors, assign slot labels, set hourly rates, or toggle maintenance blocks.</p>
             </a>
 
-            <a href="{{ url_for('facility.list_facilities') }}"
+            <a href="{{ url_for('booking.list_bookings') }}"
                class="p-4 rounded-2xl border border-slate-200 hover:border-slate-900 hover:bg-slate-50 transition group">
               <div class="h-10 w-10 rounded-xl bg-slate-900 text-white flex items-center justify-center mb-3">
-                <i class="ph-bold ph-door-open text-xl"></i>
+                <i class="ph-bold ph-ticket text-xl"></i>
               </div>
-              <h3 class="text-sm font-bold text-slate-900">Gate &amp; Grace Policies</h3>
-              <p class="text-xs text-slate-500 mt-1">Manage ENTRY/EXIT gates, no-show grace periods, overstay multipliers, and refund rules.</p>
+              <h3 class="text-sm font-bold text-slate-900">Bookings &amp; Live Sessions</h3>
+              <p class="text-xs text-slate-500 mt-1">View active reservations, overstay timers, and complete facility booking history.</p>
             </a>
           </div>
         </div>

@@ -6,6 +6,7 @@ from app.models.booking import Booking, BookingStatus
 from app.models.payment import Payment, PaymentStatus, LedgerEntry, LedgerEntryType
 from app.models.session import ParkingSession
 from app.models.violation import Violation
+#from app import db
 
 __all__ = [
     "User",

@@ -115,13 +115,15 @@
           <p class="mb-1"><strong>Allocated Slot:</strong> ${data.slot_label}</p>
           <p class="mb-3 small text-muted"><strong>Window:</strong> ${data.start_time} &rarr; ${data.end_time}</p>
           ${overstayHtml}
-          <form method="POST" action="{{ url_for('booking.gate_scanner') }}">
+          <form method="POST" action="{{ url_for('booking.gate_scanner') }}" id="gate-confirm-form">
             ${csrfToken ? `<input type="hidden" name="csrf_token" value="${csrfToken}">` : ""}
-            <input type="hidden" name="qr_token" value="${token}">
+            <input type="hidden" name="qr_token" id="confirm-qr-token">
             <input type="hidden" name="gate_action" value="${data.action}">
             <button type="submit" class="btn ${btnClass} btn-lg w-100 fw-bold">${btnText}</button>
           </form>
         </div>`;
+
+      document.getElementById("confirm-qr-token").value = token;
     }
 
     document.getElementById("inspect-btn").addEventListener("click", () => {

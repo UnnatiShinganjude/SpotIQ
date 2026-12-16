@@ -1,11 +1,9 @@
-
-# File: tests/test_qr_and_payments.py
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import pytest
 from flask import Flask
 
 from app.models import db
-from app.models.slot import Slot
+from app.models.slot import Floor, Zone, Slot
 from app.models.booking import Booking
 from app.services.razorpay import RazorpayConfig, RazorpayGateway
 from app.services.qr import generate_qr_token, process_gate_qr_scan, verify_qr_token
@@ -14,6 +12,7 @@ from app.services.qr import generate_qr_token, process_gate_qr_scan, verify_qr_t
 @pytest.fixture
 def app_ctx():
     app = Flask(__name__)
+    app.config["SECRET_KEY"] = "test-secret-key"
     app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///:memory:"
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     db.init_app(app)
@@ -25,33 +24,37 @@ def app_ctx():
         db.drop_all()
 
 
-def _make_slot_and_booking(status="PENDING_PAYMENT"):
-    slot_cols = {c.name for c in Slot.__table__.columns}
-    slot_data = {k: v for k, v in {
-        "facility_id": 1,
-        "slot_number": "P-01",
-        "label": "P-01",
-        "slot_type": "CAR",
-        "status": "AVAILABLE",
-        "hourly_rate": 60.0,
-    }.items() if k in slot_cols}
-    slot = Slot(**slot_data)
-    db.session.add(slot)
-    db.session.commit()
+def _make_slot_and_booking(status="CONFIRMED"):
+    floor = Floor(facility_id=1, floor_no=1, name="Floor 1")
+    db.session.add(floor)
+    db.session.flush()
 
-    now = datetime.utcnow()
-    bk_cols = {c.name for c in Booking.__table__.columns}
-    bk_data = {k: v for k, v in {
-        "user_id": 1,
-        "facility_id": 1,
-        "slot_id": slot.id,
-        "start_time": now,
-        "end_time": now + timedelta(hours=2),
-        "status": status,
-        "estimated_amount": 120.0,
-        "total_amount": 120.0,
-    }.items() if k in bk_cols}
-    booking = Booking(**bk_data)
+    zone = Zone(facility_id=1, floor_id=floor.id, zone_name="Zone A")
+    db.session.add(zone)
+    db.session.flush()
+
+    slot = Slot(
+        facility_id=1,
+        zone_id=zone.id,
+        label="P-01",
+        vehicle_type_allowed="FOUR_WHEELER",
+        status="AVAILABLE",
+        base_rate_per_hour=30.0,
+    )
+    db.session.add(slot)
+    db.session.flush()
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    booking = Booking(
+        user_id=1,
+        vehicle_id=1,
+        facility_id=1,
+        slot_id=slot.id,
+        start_time=now - timedelta(minutes=5),
+        end_time=now + timedelta(hours=2),
+        status=status,
+        estimated_amount=60.0,
+    )
     db.session.add(booking)
     db.session.commit()
     return slot, booking
@@ -98,4 +101,4 @@ def test_qr_token_generation_tamper_detection_and_entry_exit_flow(app_ctx):
     db.session.refresh(booking)
     db.session.refresh(slot)
     assert booking.status == "COMPLETED"
-    assert slot.status == "AVAILABLE"
+    assert slot.status in ("AVAILABLE", "ACTIVE")

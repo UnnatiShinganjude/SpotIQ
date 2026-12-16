@@ -28,7 +28,7 @@ class AllocationEngine:
     """
 
     ACTIVE_BOOKING_STATUSES = {"CONFIRMED", "ACTIVE", "CHECKED_IN", "PENDING"}
-    AVAILABLE_SLOT_STATUSES = {"AVAILABLE", "FREE", "OPEN"}
+    AVAILABLE_SLOT_STATUSES = {"AVAILABLE", "ACTIVE"}
 
     @classmethod
     def is_slot_available_for_window(

@@ -57,17 +57,34 @@ def _find_affected_booking(facility_id: int, slot_id: int, now: datetime) -> Boo
         .first()
     )
 
-
 def _reallocate_customer_booking(booking: Booking, blocked_slot_id: int, now: datetime) -> tuple[Slot | None, str]:
     """
-    Finds the best alternative slot for a displaced customer using AllocationEngine,
-    updates their booking + QR pass at zero extra cost, and returns (new_slot, status_note).
+    Finds the best alternative slot for a displaced customer, updates their booking + QR pass
+    at zero extra cost, and returns (new_slot, status_note).
     """
     blocked_slot = db.session.get(Slot, blocked_slot_id)
-    alternative_slot = AllocationEngine.recommend_alternative_slot(
-        booking=booking,
-        unavailable_slot=blocked_slot,
-    )
+    alternative_slot = None
+
+    if hasattr(AllocationEngine, "recommend_alternative_slot"):
+        alternative_slot = AllocationEngine.recommend_alternative_slot(
+            booking=booking,
+            unavailable_slot=blocked_slot,
+        )
+    else:
+        try:
+            from app.services.allocation import get_available_slots as alloc_get_slots
+        except ImportError:
+            from app.services.booking_service import get_available_slots as alloc_get_slots
+
+        vehicle_type = booking.vehicle.vehicle_type if booking.vehicle else None
+        candidates = alloc_get_slots(
+            facility_id=booking.facility_id,
+            vehicle_type=vehicle_type,
+            start_time=booking.start_time,
+            end_time=booking.end_time,
+            gate_id=getattr(booking, "gate_id", None),
+        )
+        alternative_slot = next((s for s in candidates if s.id != blocked_slot_id), None)
 
     if not alternative_slot:
         return None, "No equal alternative slot immediately available; flagged for manual staff intervention/refund."
@@ -75,12 +92,12 @@ def _reallocate_customer_booking(booking: Booking, blocked_slot_id: int, now: da
     old_label = blocked_slot.label if blocked_slot else f"#{blocked_slot_id}"
     booking.slot_id = alternative_slot.id
 
-    # Refresh QR token using the exact same serializer & salt as booking/routes.py
     if hasattr(booking, "qr_token"):
         serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="spotiq-gate-qr")
         booking.qr_token = serializer.dumps({"booking_id": booking.id, "code": booking.booking_code})
 
     return alternative_slot, f"Customer {booking.booking_code} auto-reassigned from {old_label} to {alternative_slot.label} (no extra charge)."
+
 
 @violation_bp.route("/", methods=["GET"])
 @login_required
@@ -231,7 +248,7 @@ def resolve_violation(violation_id: int):
     # Release the slot back to AVAILABLE
     slot = db.session.get(Slot, violation.slot_id)
     if slot:
-        slot.status = SlotStatus.AVAILABLE
+        slot.status = SlotStatus.ACTIVE
         if hasattr(slot, "is_occupied"):
             slot.is_occupied = False
 

@@ -7,7 +7,7 @@ except ImportError:
 
 from app.models.booking import Booking
 from app.models.session import ParkingSession
-from app.models.slot import Slot, SlotStatus
+from app.models.slot import Slot
 from app.models.violation import Violation
 from app.services.allocation import AllocationEngine
 from app.services.policy import ParkingPolicyConfig, PolicyEngine
@@ -109,10 +109,10 @@ def process_no_show_bookings(
         ):
             booking.status = "EXPIRED"
 
-            # Release the reserved slot
+            # Release the reserved slot back to AVAILABLE
             slot = db.session.get(Slot, booking.slot_id)
             if slot is not None:
-                slot.status = SlotStatus.ACTIVE
+                slot.status = "AVAILABLE"
                 if hasattr(slot, "is_occupied"):
                     slot.is_occupied = False
 
@@ -284,9 +284,9 @@ def check_out_vehicle(
             violation.extra_minutes = eval_result["raw_overstay_minutes"]
             violation.fine_amount = eval_result["overstay_charge"]
 
-    # Release the slot
+    # Release the slot back to AVAILABLE
     if slot is not None:
-        slot.status = SlotStatus.ACTIVE
+        slot.status = "AVAILABLE"
         if hasattr(slot, "is_occupied"):
             slot.is_occupied = False
 

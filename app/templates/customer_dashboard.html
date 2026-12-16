@@ -36,6 +36,10 @@
              class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">
             Find Parking
           </a>
+          <a href="{{ url_for('booking.list_bookings') }}"
+             class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">
+            My Bookings &amp; QR Passes
+          </a>
         </nav>
       </div>
 
@@ -96,6 +100,11 @@
              class="px-5 py-3.5 bg-white text-purple-700 hover:bg-purple-50 font-bold text-sm rounded-2xl shadow-md transition flex items-center gap-2">
             <i class="ph-bold ph-magnifying-glass text-lg"></i>
             <span>Browse Parking Facilities</span>
+          </a>
+          <a href="{{ url_for('booking.list_bookings') }}"
+             class="px-5 py-3.5 bg-purple-800/60 text-white hover:bg-purple-800 font-bold text-sm rounded-2xl border border-purple-400/30 transition flex items-center gap-2">
+            <i class="ph-bold ph-qr-code text-lg"></i>
+            <span>My QR Passes</span>
           </a>
         </div>
       </div>
@@ -160,6 +169,10 @@
                 {{ active_booking.facility.name if active_booking.facility else 'SpotIQ Facility' }}
               </p>
               <p class="text-[11px] font-mono text-slate-400">{{ active_booking.booking_code }}</p>
+              <a href="{{ url_for('booking.booking_detail', booking_id=active_booking.id) }}"
+                 class="inline-flex items-center gap-1.5 mt-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition">
+                <i class="ph-bold ph-qr-code"></i> Open Full QR Pass
+              </a>
             </div>
           {% else %}
             <div class="py-10 px-4 text-center border-2 border-dashed border-slate-200 rounded-2xl">
@@ -210,7 +223,9 @@
                 {% for b in recent_bookings %}
                   <tr>
                     <td class="py-3.5 font-semibold text-slate-900">
-                      {{ b.facility.name if b.facility else '—' }}
+                      <a href="{{ url_for('booking.booking_detail', booking_id=b.id) }}" class="hover:text-purple-600">
+                        {{ b.facility.name if b.facility else '—' }}
+                      </a>
                     </td>
                     <td class="py-3.5 font-mono text-xs">
                       {{ b.slot.label if b.slot else '—' }}
@@ -220,9 +235,10 @@
                     </td>
                     <td class="py-3.5 font-semibold">₹{{ "%.2f"|format(b.estimated_amount or 0) }}</td>
                     <td class="py-3.5 text-right">
-                      <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">
+                      <a href="{{ url_for('booking.booking_detail', booking_id=b.id) }}"
+                         class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
                         {{ b.status }}
-                      </span>
+                      </a>
                     </td>
                   </tr>
                 {% endfor %}

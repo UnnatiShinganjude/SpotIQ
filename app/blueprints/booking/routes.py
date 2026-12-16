@@ -542,6 +542,69 @@ def gate_scanner():
     return render_template("gate_scanner.html", initial_token=request.args.get("token", ""))
 
 
+@booking_bp.route("/gate-scanner/inspect", methods=["POST"])
+@login_required
+def inspect_qr_token():
+    """Validates a QR token and returns booking & vehicle details for visual verification."""
+    payload = request.get_json(silent=True) or {}
+    raw_token = (payload.get("qr_token") or request.form.get("qr_token") or "").strip()
+    if not raw_token:
+        return jsonify({"valid": False, "error": "Please scan or enter a QR token."}), 400
+
+    booking = None
+    try:
+        data = _qr_serializer().loads(raw_token, max_age=86400 * 30)
+        booking = db.session.get(Booking, data.get("booking_id"))
+    except (BadSignature, SignatureExpired):
+        if hasattr(Booking, "qr_token"):
+            booking = Booking.query.filter_by(qr_token=raw_token).first()
+
+    if not booking or not _can_access(booking):
+        return jsonify({"valid": False, "error": "Invalid or unauthorized QR pass token."}), 404
+
+    current_status = str(booking.status).upper()
+    if current_status not in ("CONFIRMED", "ACTIVE"):
+        return jsonify({
+            "valid": False,
+            "error": f"Booking {booking.booking_code} is {current_status} and cannot be scanned at the gate.",
+        }), 400
+
+    action = "EXIT" if current_status == "ACTIVE" else "ENTRY"
+    overstay_minutes = 0
+    overstay_charge = 0.0
+
+    if action == "EXIT" and booking.end_time:
+        now = utc_now()
+        end_dt = (
+            booking.end_time.replace(tzinfo=timezone.utc)
+            if booking.end_time.tzinfo is None
+            else booking.end_time.astimezone(timezone.utc)
+        )
+        if now > end_dt:
+            overstay_minutes = int((now - end_dt).total_seconds() // 60)
+            # Adjust this rate formula if your app uses a different per-minute/hourly overstay rate
+            overstay_charge = round(overstay_minutes * 1.0, 2)
+
+    slot_label = booking.slot.label if booking.slot else (f"Slot #{booking.slot_id}" if booking.slot_id else "Unassigned")
+    vehicle_reg = booking.vehicle.reg_no if booking.vehicle else "N/A"
+    vehicle_type = booking.vehicle.vehicle_type if booking.vehicle else "N/A"
+    customer_name = booking.user.name if booking.user else "N/A"
+
+    return jsonify({
+        "valid": True,
+        "action": action,
+        "booking_code": booking.booking_code,
+        "vehicle_reg": vehicle_reg,
+        "vehicle_type": vehicle_type,
+        "customer_name": customer_name,
+        "slot_label": slot_label,
+        "start_time": booking.start_time.strftime("%Y-%m-%d %H:%M") if booking.start_time else "N/A",
+        "end_time": booking.end_time.strftime("%Y-%m-%d %H:%M") if booking.end_time else "N/A",
+        "overstay_minutes": overstay_minutes,
+        "overstay_charge": overstay_charge,
+    })
+
+
 @booking_bp.route("/api/run-policy-jobs", methods=["POST"])
 @login_required
 def trigger_policy_jobs():
